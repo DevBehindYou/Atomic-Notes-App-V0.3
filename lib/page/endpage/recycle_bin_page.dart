@@ -529,6 +529,7 @@ class _RecycleBinViewState extends State<_RecycleBinView> {
       builder: (dialogContext) => SlideConfirmDialog(
         title: 'Empty the Recycle Bin',
         slideLabel: 'empty bin',
+        alternativeConfirmLabel: 'Delete approved notes permanently',
         consequences: RecycleBinPage.emptyBinConsequences(notes,
             stepOf: (n) => removal.stepOf(n.id) ?? BinRemovalStep.of(n)),
         warning: RecycleBinPage.emptyBinWarning(notes,

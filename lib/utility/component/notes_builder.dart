@@ -57,6 +57,7 @@ class NotesBulder extends StatelessWidget {
       child: AtomicPressable(
         onTap: onTap,
         onLongPress: onLongPress,
+        allowKeyboardLongPress: true,
         selected: selectionMode ? selected : null,
         borderRadius: AppRadius.std,
         pressScale: 1,
