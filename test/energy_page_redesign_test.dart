@@ -982,6 +982,7 @@ void main() {
       double textScale = 1,
       TextDirection direction = TextDirection.ltr,
       bool disableAnimations = false,
+      bool settle = true,
     }) async {
       _view(tester, width, height);
       await tester.pumpWidget(_app(
@@ -1001,7 +1002,11 @@ void main() {
         ),
       ));
       await tester.tap(find.text('long-press stand-in'));
-      await tester.pumpAndSettle();
+      if (settle) {
+        await tester.pumpAndSettle();
+      } else {
+        await tester.pump();
+      }
     }
 
     testWidgets('a centred card with energy, coins, Open energy and Dismiss',
@@ -1070,24 +1075,82 @@ void main() {
       expect(find.text('3'), findsOneWidget);
     });
 
+    testWidgets('changing motion settings cancels a live popup scale',
+        (tester) async {
+      final reduced = ValueNotifier(false);
+      addTearDown(reduced.dispose);
+      await tester.pumpWidget(MaterialApp(
+        theme: AtomicTheme.light,
+        builder: (context, child) => ValueListenableBuilder(
+          valueListenable: reduced,
+          builder: (context, value, _) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: value),
+            child: child!,
+          ),
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showEnergyPopup(context),
+              child: const Text('Open popup'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Open popup'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      final card = find.byKey(const ValueKey('energy-popup'));
+      final element = tester.element(card);
+      final transition =
+          find.ancestor(of: card, matching: find.byType(ScaleTransition)).first;
+      double scale() => tester.widget<ScaleTransition>(transition).scale.value;
+      expect(scale(), lessThan(1));
+
+      reduced.value = true;
+      await tester.pump();
+      expect(scale(), 1);
+      expect(tester.element(card), same(element));
+
+      reduced.value = false;
+      await tester.pump();
+      expect(scale(), 1);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('energy-popup-dismiss')));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+    });
+
     testWidgets('it scales in, and only fades under reduced motion',
         (tester) async {
-      await open(tester);
-      expect(
-          find.ancestor(
-              of: find.byKey(const ValueKey('energy-popup')),
-              matching: find.byType(ScaleTransition)),
-          findsWidgets);
+      final card = find.byKey(const ValueKey('energy-popup'));
+      final scaleTransition =
+          find.ancestor(of: card, matching: find.byType(ScaleTransition)).first;
+      final fadeTransition =
+          find.ancestor(of: card, matching: find.byType(FadeTransition)).first;
+      double scale() =>
+          tester.widget<ScaleTransition>(scaleTransition).scale.value;
+      double opacity() =>
+          tester.widget<FadeTransition>(fadeTransition).opacity.value;
+
+      await open(tester, settle: false);
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(scale(), lessThan(1));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('energy-popup-dismiss')));
       await tester.pumpAndSettle();
 
-      await open(tester, disableAnimations: true);
-      expect(
-          find.ancestor(
-              of: find.byKey(const ValueKey('energy-popup')),
-              matching: find.byType(ScaleTransition)),
-          findsNothing);
-      expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
+      await open(tester, disableAnimations: true, settle: false);
+      expect(scale(), 1);
+      expect(opacity(), 0);
+
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(scale(), 1);
+      expect(opacity(), allOf(greaterThan(0), lessThan(1)));
+
+      await tester.pumpAndSettle();
+      expect(scale(), 1);
+      expect(opacity(), 1);
     });
 
     testWidgets('screen readers hear energy, coins and both actions',
