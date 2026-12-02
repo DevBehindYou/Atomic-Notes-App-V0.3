@@ -255,12 +255,23 @@ void main() {
 
     testWidgets('$screen motion: Next slides, and jumps under reduced motion',
         (tester) async {
+      final dots = find.descendant(
+        of: find.byKey(const ValueKey('intro-indicator')),
+        matching: find.byType(DecoratedBox),
+      );
+      List<double> widths() => [
+            for (var i = 0; i < 4; i++) tester.getSize(dots.at(i)).width,
+          ];
+
       _view(tester, const Size(400, 860));
       await _pump(tester, screen);
+      expect(widths(), [24, 8, 8, 8]);
       await tester.tap(find.byKey(const ValueKey('intro-next')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(_page(tester), allOf(greaterThan(0), lessThan(1)));
+      expect(widths().take(2), everyElement(inExclusiveRange(8, 24)));
+      expect(widths().skip(2), [8, 8]);
       await tester.pump(const Duration(milliseconds: 600));
       expect(_page(tester), 1);
 
@@ -271,6 +282,7 @@ void main() {
       await tester.pump();
       expect(_page(tester), 1);
       expect(_indicator(tester), 'Page 2 of 4');
+      expect(widths(), [8, 24, 8, 8]);
     });
 
     testWidgets('$screen art floats, and holds still under reduced motion',
