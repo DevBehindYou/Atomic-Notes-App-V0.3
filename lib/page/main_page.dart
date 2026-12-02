@@ -12,7 +12,7 @@ import 'package:atomic_notes/ui/buttons/atomic_icon_button.dart';
 import 'package:atomic_notes/ui/feedback/progress.dart';
 import 'package:atomic_notes/ui/motion/atomic_pressable.dart';
 import 'package:atomic_notes/utility/component/energy_popup.dart';
-import 'package:atomic_notes/utility/component/my_snackbar.dart';
+import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:atomic_notes/utility/component/profile_avatar.dart';
 import 'package:atomic_notes/utility/intropages/energy_intro_screen.dart';
 import 'package:flutter/material.dart';
@@ -108,10 +108,10 @@ class _MainPageState extends State<MainPage> {
       return;
     }
     _lastBackPress = now;
-    const MySnackBar(
+    const AtomicSnackBar(
       text: 'Press back again to exit',
-      sec: 1500,
-    ).showMySnackBar(context);
+      millis: 1500,
+    ).show(context);
   }
 
   @override
@@ -128,10 +128,10 @@ class _MainPageState extends State<MainPage> {
             previous.notice != current.notice &&
             current.notice != null &&
             current.notice!.fromSync,
-        listener: (context, state) => MySnackBar(
+        listener: (context, state) => AtomicSnackBar(
           text: state.notice!.text,
-          sec: state.notice!.millis,
-        ).showMySnackBar(context),
+          millis: state.notice!.millis,
+        ).show(context),
         child: HomePage(
           back: _homeBack,
           headerActions: const [
