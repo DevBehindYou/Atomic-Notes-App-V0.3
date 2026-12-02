@@ -8,7 +8,6 @@ import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/motion/ambient.dart';
 import 'package:atomic_notes/ui/motion/atomic_pressable.dart';
 import 'package:flutter/material.dart';
-import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 
 /// Onboarding illustrations, drawn rather than shipped as PNGs.
 ///
@@ -363,6 +362,15 @@ class _IntroTourState extends State<IntroTour> {
     }
   }
 
+  Widget _dots(double page, int total) => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          for (var i = 0; i < total; i++)
+            _IntroDot(progress: (1 - (page - i).abs()).clamp(0, 1)),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -405,18 +413,17 @@ class _IntroTourState extends State<IntroTour> {
                     key: const ValueKey('intro-indicator'),
                     label: 'Page ${_page + 1} of $total',
                     child: ExcludeSemantics(
-                      child: SmoothPageIndicator(
-                        controller: _controller,
-                        count: total,
-                        effect: ExpandingDotsEffect(
-                          dotHeight: 8,
-                          dotWidth: 8,
-                          expansionFactor: 3,
-                          spacing: 6,
-                          dotColor: c.outlineStrong,
-                          activeDotColor: c.accent,
-                        ),
-                      ),
+                      child: AtomicMotion.reduced(context)
+                          ? _dots(_page.toDouble(), total)
+                          : AnimatedBuilder(
+                              animation: _controller,
+                              builder: (context, _) => _dots(
+                                _controller.hasClients
+                                    ? _controller.page ?? _page.toDouble()
+                                    : _page.toDouble(),
+                                total,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(width: AtomicSpace.x4),
@@ -437,6 +444,27 @@ class _IntroTourState extends State<IntroTour> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IntroDot extends StatelessWidget {
+  const _IntroDot({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SizedBox(
+      width: AtomicSpace.x2 + AtomicSpace.x4 * progress,
+      height: AtomicSpace.x2,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: AtomicRadius.pill,
+          color: Color.lerp(colors.outlineStrong, colors.accent, progress),
         ),
       ),
     );
