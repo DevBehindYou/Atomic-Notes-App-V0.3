@@ -22,7 +22,7 @@ import 'package:atomic_notes/ui/motion/editor_route.dart';
 import 'package:atomic_notes/ui/motion/entrance.dart';
 import 'package:atomic_notes/ui/overlays/atomic_sheet.dart';
 import 'package:atomic_notes/utility/component/atomic_brand.dart';
-import 'package:atomic_notes/utility/component/my_snackbar.dart';
+import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:atomic_notes/utility/component/note_skeliton.dart';
 import 'package:atomic_notes/utility/component/notes_builder.dart';
 import 'package:flutter/foundation.dart'
@@ -318,10 +318,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               previous.notice != current.notice &&
               current.notice != null &&
               !current.notice!.fromSync,
-          listener: (context, state) => MySnackBar(
+          listener: (context, state) => AtomicSnackBar(
             text: state.notice!.text,
-            sec: state.notice!.millis,
-          ).showMySnackBar(context),
+            millis: state.notice!.millis,
+          ).show(context),
         ),
         BlocListener<NotesBloc, NotesState>(
           listenWhen: (previous, current) =>
@@ -1218,10 +1218,10 @@ Future<void> _runEditor(BuildContext context, NavigatorState navigator,
   // A store that cannot acknowledge saves keeps the earlier flow.
   if (saved != true || !context.mounted || bloc.isClosed) return;
   if (draft.isEmpty) {
-    const MySnackBar(
+    const AtomicSnackBar(
       text: "Empty note discarded",
-      sec: 1200,
-    ).showMySnackBar(context);
+      millis: 1200,
+    ).show(context);
     return;
   }
   bloc.add(NoteSaved(draft));
@@ -1237,10 +1237,10 @@ Future<NoteSaveResult> _saveFromEditor(BuildContext context, NotesBloc bloc,
     return const NoteSaveRetired(NoteSaveRetirement.contextChanged);
   }
   if (snapshot.isEmpty) {
-    const MySnackBar(
+    const AtomicSnackBar(
       text: "Empty note discarded",
-      sec: 1200,
-    ).showMySnackBar(context);
+      millis: 1200,
+    ).show(context);
     return const NoteSaveSkipped();
   }
   final ack = NoteSaveAck();
@@ -1253,10 +1253,10 @@ void _newNote(BuildContext context, NoteKind kind) {
   // Notes and to-dos draw on the same allowance.
   final state = context.read<NotesBloc>().state;
   if (state.isAtLimit) {
-    MySnackBar(
+    AtomicSnackBar(
       text: "You've reached ${state.limit} notes — delete one to make room",
-      sec: 3000,
-    ).showMySnackBar(context);
+      millis: 3000,
+    ).show(context);
     return;
   }
   // The editor grows from the button that asked for it.
