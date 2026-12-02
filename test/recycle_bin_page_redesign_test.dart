@@ -14,6 +14,7 @@ import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
 import 'package:atomic_notes/utility/component/slide_to_confirm.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_notes_source.dart';
@@ -309,6 +310,60 @@ void main() {
   });
 
   group('header menu', () {
+    testWidgets('Empty bin can be confirmed with the keyboard', (tester) async {
+      final source = _withBin();
+      await _pump(tester, source);
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Empty bin'));
+      await tester.pumpAndSettle();
+
+      final label = find.text('Delete approved notes permanently');
+      await tester.ensureVisible(label);
+      Focus.of(tester.element(label)).requestFocus();
+      await tester.pump();
+      expect(source.binNotes, hasLength(3));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(source.binNotes, isEmpty);
+      expect(source.byId('live'), isNotNull);
+      expect(find.text('Recycle Bin emptied'), findsOneWidget);
+      await _settleSnackBar(tester);
+    });
+
+    testWidgets('late removal cannot pop a newer route',
+        (tester) async {
+      final source = _mixed()..syncGate = Completer<void>();
+      await _pump(tester, FakeNotesSource());
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(navigator.push<void>(MaterialPageRoute(
+        builder: (_) => RecycleBinPage(source: source, now: () => _now),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Empty bin'));
+      await tester.pumpAndSettle();
+      final confirm = find.text('Delete approved notes permanently');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      expect(source.syncCalls, 1);
+
+      // Another route can become current while the final dialog is mounted.
+      unawaited(navigator.push<void>(MaterialPageRoute(
+        builder: (_) => const Scaffold(body: Text('New route')),
+      )));
+      await tester.pumpAndSettle();
+      source.syncGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('New route'), findsOneWidget);
+      expect(source.binNotes, isEmpty);
+      await _settleSnackBar(tester);
+    });
+
     testWidgets('Empty bin is in the "…" menu and needs the slide',
         (tester) async {
       final source = _withBin();

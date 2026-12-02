@@ -1,6 +1,7 @@
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:atomic_notes/ui/motion/atomic_haptics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// The one touch surface of the redesign. Every tappable `lib/ui` widget
@@ -24,6 +25,7 @@ class AtomicPressable extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.onLongPress,
+    this.allowKeyboardLongPress = false,
     this.semanticsLabel,
     this.excludeSemantics = false,
     this.selected,
@@ -36,12 +38,15 @@ class AtomicPressable extends StatefulWidget {
     this.minSize = AtomicSpace.minTarget,
     this.focusNode,
     this.autofocus = false,
-  });
+  }) : assert(!allowKeyboardLongPress || focusNode == null);
 
   /// Built once by the caller; pressing never rebuilds it.
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// Allows the context-menu key or Shift+F10 on this focused control.
+  final bool allowKeyboardLongPress;
 
   /// Read instead of, or before, the child's own text.
   final String? semanticsLabel;
@@ -75,6 +80,7 @@ class _AtomicPressableState extends State<AtomicPressable>
   // The rendered scale. Unbounded so the release can overshoot past 1.
   late final AnimationController _scale =
       AnimationController.unbounded(vsync: this, value: 1);
+  FocusNode? _keyboardFocus;
   bool _pressed = false;
   bool _focused = false;
 
@@ -123,6 +129,21 @@ class _AtomicPressableState extends State<AtomicPressable>
     onTap();
   }
 
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (_keyboardFocus?.hasPrimaryFocus != true ||
+        event is! KeyDownEvent ||
+        widget.onLongPress == null) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.contextMenu ||
+        (event.logicalKey == LogicalKeyboardKey.f10 &&
+            HardwareKeyboard.instance.isShiftPressed)) {
+      _longPress();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   void _longPress() {
     _setPressed(false);
     widget.onLongPress?.call();
@@ -169,6 +190,7 @@ class _AtomicPressableState extends State<AtomicPressable>
   void dispose() {
     _active = false;
     _scale.dispose();
+    _keyboardFocus?.dispose();
     super.dispose();
   }
 
@@ -181,7 +203,7 @@ class _AtomicPressableState extends State<AtomicPressable>
           : null,
       child: ScaleTransition(scale: _scale, child: widget.child),
     );
-    return Semantics(
+    final surface = Semantics(
       container: true,
       button: widget.button,
       enabled: enabled,
@@ -194,7 +216,9 @@ class _AtomicPressableState extends State<AtomicPressable>
       onLongPress: widget.onLongPress == null ? null : _longPress,
       child: FocusableActionDetector(
         enabled: enabled,
-        focusNode: widget.focusNode,
+        focusNode: widget.allowKeyboardLongPress
+            ? (_keyboardFocus ??= FocusNode())
+            : widget.focusNode,
         autofocus: widget.autofocus,
         mouseCursor:
             enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -222,6 +246,12 @@ class _AtomicPressableState extends State<AtomicPressable>
           ),
         ),
       ),
+    );
+    if (!widget.allowKeyboardLongPress) return surface;
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: _handleKey,
+      child: surface,
     );
   }
 }

@@ -529,13 +529,24 @@ class _RecycleBinViewState extends State<_RecycleBinView> {
       builder: (dialogContext) => SlideConfirmDialog(
         title: 'Empty the Recycle Bin',
         slideLabel: 'empty bin',
+        alternativeConfirmLabel: 'Delete approved notes permanently',
         consequences: RecycleBinPage.emptyBinConsequences(notes,
             stepOf: (n) => removal.stepOf(n.id) ?? BinRemovalStep.of(n)),
         warning: RecycleBinPage.emptyBinWarning(notes,
             stepOf: (n) => removal.stepOf(n.id) ?? BinRemovalStep.of(n)),
         onConfirmed: () async {
           final message = await _remover.remove(removal);
-          if (dialogContext.mounted) Navigator.pop(dialogContext);
+          if (dialogContext.mounted) {
+            final route = ModalRoute.of(dialogContext);
+            if (route != null && route.isActive) {
+              final navigator = Navigator.of(dialogContext);
+              if (route.isCurrent) {
+                navigator.pop();
+              } else {
+                navigator.removeRoute(route);
+              }
+            }
+          }
           if (mounted) _show(message);
         },
       ),

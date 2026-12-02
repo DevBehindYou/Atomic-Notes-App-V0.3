@@ -237,6 +237,9 @@ void main() {
         await tester.pump();
       }
       expect(_focusInside(check), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel selection'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
       expect(tester.getSemantics(label), isSemantics(isChecked: true));
@@ -254,6 +257,16 @@ void main() {
       expect(
           NoteDocument.fromNote(source.byId('check')!).lines.last.done, isTrue);
       if (mixed) expect(source.byId('check')!.body, 'Context\n- [x] Milk');
+      expect(find.byTooltip('Back to notes'), findsNothing);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(_focusInside(card), isTrue);
+      expect(_focusInside(check), isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel selection'), findsOneWidget);
       expect(find.byTooltip('Back to notes'), findsNothing);
       handle.dispose();
     });
