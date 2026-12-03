@@ -694,8 +694,98 @@ void main() {
           expect(backRect.top, greaterThanOrEqualTo(24));
           expect(backRect.right, lessThanOrEqualTo(320));
           expect(tester.getRect(titleFinder).right, lessThanOrEqualTo(320));
+
+          final arrow = _inspectHeaderBackArrow(tester);
+          expect(arrow.color, colors.textPrimary);
+          if (direction == TextDirection.rtl) {
+            expect(arrow.icon, AtomicIcons.arrowRight);
+            expect(arrow.centerX, greaterThan(160));
+            expect(arrow.effectiveLeftAxis, lessThan(0));
+          } else {
+            expect(arrow.icon, AtomicIcons.arrowLeft);
+            expect(arrow.centerX, lessThan(160));
+            expect(arrow.effectiveLeftAxis, greaterThan(0));
+          }
         });
       }
     }
   });
+
+  testWidgets(
+      'Back arrow points left in LTR and right in RTL, moves to trailing edge, '
+      'and exits cleanly in RTL', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+
+    HttpOverrides.global = network;
+    addTearDown(() => HttpOverrides.global = null);
+
+    final axes = <TextDirection, double>{};
+    final centers = <TextDirection, double>{};
+    for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(direction),
+          theme: AtomicTheme.light,
+          builder: (context, child) =>
+              Directionality(textDirection: direction, child: child!),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GuestWorkspacePage(notes: _MemoryNotes()),
+                    ),
+                  ),
+                  child: const Text('Open guest'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open guest'));
+      await tester.pumpAndSettle();
+
+      final arrow = _inspectHeaderBackArrow(tester);
+      axes[direction] = arrow.effectiveLeftAxis;
+      centers[direction] = arrow.centerX;
+
+      final backSize = tester.getSize(find.bySemanticsLabel('Back'));
+      expect(backSize.width, greaterThanOrEqualTo(48));
+      expect(backSize.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open guest'), findsOneWidget);
+      expect(find.byType(GuestWorkspacePage), findsNothing);
+    }
+
+    expect(centers[TextDirection.ltr]!, lessThan(160));
+    expect(centers[TextDirection.rtl]!, greaterThan(160));
+    expect(axes[TextDirection.ltr]!, greaterThan(0));
+    expect(axes[TextDirection.rtl]!, lessThan(0));
+  });
+}
+
+({IconData icon, Color? color, double centerX, double effectiveLeftAxis})
+    _inspectHeaderBackArrow(WidgetTester tester) {
+  final glyph = find.descendant(
+      of: find.byType(AtomicPageHeader), matching: find.byType(Icon));
+  expect(glyph, findsOneWidget);
+  final iconWidget = tester.widget<Icon>(glyph);
+  final icon = iconWidget.icon!;
+  expect([Icons.arrow_back, AtomicIcons.arrowLeft, AtomicIcons.arrowRight],
+      contains(icon));
+  final paint = tester.renderObject<RenderBox>(
+      find.descendant(of: glyph, matching: find.byType(RichText)));
+  final paintAxis = paint.localToGlobal(const Offset(1, 0)).dx -
+      paint.localToGlobal(Offset.zero).dx;
+  return (
+    icon: icon,
+    color: iconWidget.color,
+    centerX: tester.getCenter(glyph).dx,
+    effectiveLeftAxis: (icon == AtomicIcons.arrowRight ? -1 : 1) * paintAxis,
+  );
 }

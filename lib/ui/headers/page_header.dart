@@ -16,6 +16,7 @@ class AtomicPageHeader extends StatelessWidget {
     this.showTitle = false,
     this.onBack,
     this.backTooltip = 'Back',
+    this.backIcon = AtomicIcons.arrowLeft,
     this.actions = const [],
   });
 
@@ -29,6 +30,9 @@ class AtomicPageHeader extends StatelessWidget {
   /// Defaults to `Navigator.maybePop`.
   final VoidCallback? onBack;
   final String backTooltip;
+
+  /// Icon for the leading back button. Defaults to [AtomicIcons.arrowLeft].
+  final IconData backIcon;
   final List<Widget> actions;
 
   static const double height = 64;
@@ -43,7 +47,7 @@ class AtomicPageHeader extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: AtomicSpace.x2),
         child: NavigationToolbar(
           leading: AtomicIconButton(
-            icon: AtomicIcons.arrowLeft,
+            icon: backIcon,
             tooltip: backTooltip,
             onPressed: onBack ?? () => Navigator.maybePop(context),
           ),
