@@ -100,7 +100,7 @@ class _Home {
   }
 
   Future<void> editTitle(WidgetTester tester, String title) async {
-    await tester.tap(find.text('ORIGINAL'));
+    await tester.tap(find.text('Original'));
     await tester.pumpAndSettle();
     expect(find.byType(NotesCreaterPage), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('note-title')), title);
@@ -326,7 +326,7 @@ void main() {
     testWidgets('Back without changes closes without saving', (tester) async {
       final home = _Home();
       await home.open(tester);
-      await tester.tap(find.text('ORIGINAL'));
+      await tester.tap(find.text('Original'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();

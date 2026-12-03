@@ -102,7 +102,7 @@ class _Harness {
       {bool initiallyShort = false}) async {
     final card =
         tester.element(find.byKey(const ValueKey('existing-rich-note')));
-    await tester.tap(find.text('ORIGINAL'));
+    await tester.tap(find.text('Original'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const ValueKey('note-title')), 'Saved title');

@@ -123,14 +123,6 @@ class NotesBulder extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (note.important && !selectionMode) ...[
-              StatusChip(
-                'Important',
-                tone: featured ? StatusTone.inverse : StatusTone.neutral,
-                icon: AtomicIcons.starFilled,
-              ),
-              const SizedBox(height: AtomicSpace.x2),
-            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -155,14 +147,6 @@ class NotesBulder extends StatelessWidget {
                 ],
               ],
             ),
-            if (selectionMode && note.important) ...[
-              const SizedBox(height: AtomicSpace.x2),
-              StatusChip(
-                'Important',
-                tone: featured ? StatusTone.inverse : StatusTone.neutral,
-                icon: AtomicIcons.starFilled,
-              ),
-            ],
             if (mixedChecklist)
               _mixedContent(
                 document,
@@ -197,13 +181,24 @@ class NotesBulder extends StatelessWidget {
                       fontFeatures: AtomicType.tabular,
                     ),
                   ),
-                  if (note.pinned ||
+                  if (note.important ||
+                      note.pinned ||
                       note.dirty ||
                       ((note.kind == NoteKind.todo || mixedChecklist) &&
                           document.hasChecklist))
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AtomicSpace.x2,
+                      runSpacing: AtomicSpace.x1,
                       children: [
+                        if (note.important)
+                          StatusChip(
+                            'Important',
+                            tone: featured
+                                ? StatusTone.inverse
+                                : StatusTone.neutral,
+                            icon: AtomicIcons.starFilled,
+                          ),
                         if (note.pinned)
                           Icon(
                             AtomicIcons.pinFilled,
@@ -211,20 +206,15 @@ class NotesBulder extends StatelessWidget {
                             color: metaColor,
                             semanticLabel: 'Pinned',
                           ),
-                        if (note.dirty) ...[
-                          if (note.pinned)
-                            const SizedBox(width: AtomicSpace.x1),
+                        if (note.dirty)
                           Icon(
                             AtomicIcons.cloudUpload,
                             size: 16,
                             color: metaColor,
                             semanticLabel: 'Waiting to sync',
                           ),
-                        ],
                         if ((note.kind == NoteKind.todo || mixedChecklist) &&
-                            document.hasChecklist) ...[
-                          if (note.pinned || note.dirty)
-                            const SizedBox(width: AtomicSpace.x2),
+                            document.hasChecklist)
                           Text(
                             '${document.doneCount}/${document.checklistCount}',
                             style: AtomicType.bodySmall.copyWith(
@@ -232,7 +222,6 @@ class NotesBulder extends StatelessWidget {
                               fontFeatures: AtomicType.tabular,
                             ),
                           ),
-                        ],
                       ],
                     ),
                 ],
