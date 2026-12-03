@@ -8,8 +8,14 @@ import 'package:atomic_notes/recovery/export_writer.dart';
 import 'package:atomic_notes/recovery/import_validator.dart';
 import 'package:atomic_notes/recovery/recovery_page.dart';
 import 'package:atomic_notes/recovery/restore_coordinator.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
+import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _time = DateTime.utc(2026, 11, 8, 9);
@@ -336,4 +342,299 @@ void main() {
         contains('password settings this version does not support'));
     expect(find.byKey(const ValueKey('import-preview-restore')), findsNothing);
   });
+
+  testWidgets(
+      'header shows accessible title and Back button with 48 dp target, '
+      'clears status bar, and exits cleanly via keyboard when enabled or gated',
+      (tester) async {
+    expect(RecoveryFeature.enabled, isFalse);
+    for (final enabled in [false, true]) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.padding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.reset);
+
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey('recovery-header-$enabled'),
+            theme: AtomicTheme.light,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            RecoveryPage(ports: _Ports(), enabled: enabled),
+                      ),
+                    ),
+                    child: const Text('Open recovery'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open recovery'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AtomicPageHeader), findsOneWidget);
+        expect(find.byIcon(AtomicIcons.arrowLeft), findsOneWidget);
+        expect(find.byTooltip('Back'), findsOneWidget);
+
+        final backData =
+            tester.getSemantics(find.bySemanticsLabel('Back')).getSemanticsData();
+        expect(backData.flagsCollection.isButton, isTrue);
+        expect(backData.hasAction(SemanticsAction.tap), isTrue);
+
+        final backSize = tester.getSize(find.bySemanticsLabel('Back'));
+        expect(backSize.width, greaterThanOrEqualTo(48));
+        expect(backSize.height, greaterThanOrEqualTo(48));
+
+        final titleFinder = find.descendant(
+            of: find.byType(AtomicPageHeader),
+            matching: find.text('Backup and restore'));
+        expect(titleFinder, findsOneWidget);
+        expect(tester.getRect(titleFinder).top, greaterThanOrEqualTo(24));
+        expect(
+            tester.getSemantics(titleFinder).getSemanticsData().flagsCollection.isHeader,
+            isTrue);
+
+        Focus.of(tester.element(find.byIcon(AtomicIcons.arrowLeft)))
+            .requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(enabled
+            ? LogicalKeyboardKey.space
+            : LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('Open recovery'), findsOneWidget);
+        expect(find.byType(RecoveryPage), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        handle.dispose();
+      }
+    }
+  });
+
+  testWidgets(
+      'header Back pops cleanly during an active export without recording a backup',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(600, 1400);
+    addTearDown(tester.view.reset);
+
+    final gate = Completer<void>();
+    final ports = _Ports(target: () => _Target(gate: gate));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AtomicTheme.light,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => RecoveryPage(ports: ports, enabled: true),
+                  ),
+                ),
+                child: const Text('Open recovery'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open recovery'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('recovery-export')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('recovery-progress')), findsOneWidget);
+    expect(find.byKey(const ValueKey('recovery-cancel')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open recovery'), findsOneWidget);
+    expect(find.byType(RecoveryPage), findsNothing);
+
+    gate.complete();
+    await _settle(tester);
+    expect(ports.recorded, 0);
+    expect(ports.targets.single.committed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Back arrow points left in LTR and right in RTL, moves to trailing edge, '
+      'and exits cleanly in RTL', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+
+    final axes = <TextDirection, double>{};
+    final centers = <TextDirection, double>{};
+    for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(direction),
+          theme: AtomicTheme.light,
+          builder: (context, child) =>
+              Directionality(textDirection: direction, child: child!),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => RecoveryPage(ports: _Ports(), enabled: true),
+                    ),
+                  ),
+                  child: const Text('Open recovery'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open recovery'));
+      await tester.pumpAndSettle();
+
+      final arrow = _inspectRecoveryHeaderArrow(tester);
+      axes[direction] = arrow.effectiveLeftAxis;
+      centers[direction] = arrow.centerX;
+
+      final backSize = tester.getSize(find.bySemanticsLabel('Back'));
+      expect(backSize.width, greaterThanOrEqualTo(48));
+      expect(backSize.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open recovery'), findsOneWidget);
+      expect(find.byType(RecoveryPage), findsNothing);
+    }
+
+    expect(centers[TextDirection.ltr]!, lessThan(160));
+    expect(centers[TextDirection.rtl]!, greaterThan(160));
+    expect(axes[TextDirection.ltr]!, greaterThan(0));
+    expect(axes[TextDirection.rtl]!, lessThan(0));
+  });
+
+  group('header and preview layout across palettes at 320 dp and 2.0 text', () {
+    for (final MapEntry(key: name, value: theme) in {
+      'light': AtomicTheme.light,
+      'dark': AtomicTheme.dark,
+    }.entries) {
+      for (final direction in TextDirection.values) {
+        testWidgets(
+            '$name (${direction.name}) fits cleanly, clears padding, and preserves preview consent',
+            (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(320, 640);
+          tester.view.padding = const FakeViewPadding(top: 24);
+          addTearDown(tester.view.reset);
+          tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+          final ports = _Ports();
+          final bytes = await tester.runAsync(() => _archive(
+              [_note('a', 'Device A'), _note('b', 'Backup B'), _note('e', 'New E')]));
+          ports.archive = () => ArchiveByteSource.bytes(bytes!);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) =>
+                  Directionality(textDirection: direction, child: child!),
+              home: RecoveryPage(ports: ports, enabled: true),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          expect(find.byType(AtomicPageHeader), findsOneWidget);
+          final titleFinder = find.descendant(
+              of: find.byType(AtomicPageHeader),
+              matching: find.text('Backup and restore'));
+          expect(titleFinder, findsOneWidget);
+          final colors = theme.extension<AtomicColors>()!;
+          expect(tester.widget<Text>(titleFinder).style?.color, colors.textPrimary);
+
+          final backFinder = find.byTooltip('Back');
+          expect(backFinder.hitTestable(), findsOneWidget);
+          final backRect = tester.getRect(backFinder);
+          expect(backRect.top, greaterThanOrEqualTo(24));
+          expect(backRect.right, lessThanOrEqualTo(320));
+          expect(tester.getRect(titleFinder).right, lessThanOrEqualTo(320));
+
+          final arrow = _inspectRecoveryHeaderArrow(tester);
+          expect(arrow.color, colors.textPrimary);
+          if (direction == TextDirection.rtl) {
+            expect(arrow.icon, AtomicIcons.arrowRight);
+            expect(arrow.centerX, greaterThan(160));
+            expect(arrow.effectiveLeftAxis, lessThan(0));
+          } else {
+            expect(arrow.icon, AtomicIcons.arrowLeft);
+            expect(arrow.centerX, lessThan(160));
+            expect(arrow.effectiveLeftAxis, greaterThan(0));
+          }
+
+          final verticalList = find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+          final openButton = find.byKey(const ValueKey('recovery-open'));
+          await tester.scrollUntilVisible(openButton, 80,
+              scrollable: verticalList);
+          await tester.ensureVisible(openButton);
+          await tester.pumpAndSettle();
+          expect(openButton.hitTestable(), findsOneWidget);
+          await tester.tap(openButton);
+          await _settle(tester);
+          expect(tester.takeException(), isNull);
+
+          final restore = find.byKey(const ValueKey('import-preview-restore'));
+          await tester.scrollUntilVisible(restore, 80, scrollable: verticalList);
+          await tester.ensureVisible(restore);
+          await tester.pumpAndSettle();
+          expect(tester.widget<FilledButton>(restore).onPressed, isNull,
+              reason: 'consent requires every differing note choice first');
+
+          final choice = find.byKey(ValueKey('recovery-choice-${_id('b')}'));
+          await tester.scrollUntilVisible(choice, 80, scrollable: verticalList);
+          await tester.ensureVisible(choice);
+          await tester.pumpAndSettle();
+          expect(choice.hitTestable(), findsOneWidget);
+          await tester.tap(choice);
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(restore, -80,
+              scrollable: verticalList);
+          await tester.ensureVisible(restore);
+          await tester.pumpAndSettle();
+          expect(restore.hitTestable(), findsOneWidget);
+          expect(tester.widget<FilledButton>(restore).onPressed, isNotNull);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+}
+
+({IconData icon, Color? color, double centerX, double effectiveLeftAxis})
+    _inspectRecoveryHeaderArrow(WidgetTester tester) {
+  final glyph = find.descendant(
+      of: find.byType(AtomicPageHeader), matching: find.byType(Icon));
+  expect(glyph, findsOneWidget);
+  final iconWidget = tester.widget<Icon>(glyph);
+  final icon = iconWidget.icon!;
+  expect([Icons.arrow_back, AtomicIcons.arrowLeft, AtomicIcons.arrowRight],
+      contains(icon));
+  final paint = tester.renderObject<RenderBox>(
+      find.descendant(of: glyph, matching: find.byType(RichText)));
+  final paintAxis = paint.localToGlobal(const Offset(1, 0)).dx -
+      paint.localToGlobal(Offset.zero).dx;
+  return (
+    icon: icon,
+    color: iconWidget.color,
+    centerX: tester.getCenter(glyph).dx,
+    effectiveLeftAxis: (icon == AtomicIcons.arrowRight ? -1 : 1) * paintAxis,
+  );
 }
