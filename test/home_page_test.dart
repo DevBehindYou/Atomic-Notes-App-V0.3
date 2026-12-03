@@ -196,7 +196,7 @@ void main() {
       await _open(tester, source, disableAnimations: true);
       await tester.pumpAndSettle();
 
-      final label = find.bySemanticsLabel('Milk');
+      final label = find.bySemanticsLabel('Complete Milk');
       final check = find.byWidgetPredicate(
           (widget) => widget is AtomicPressable && widget.checked != null);
       final card = find.byKey(const ValueKey('check'));
@@ -245,12 +245,12 @@ void main() {
       expect(tester.getSemantics(label), isSemantics(isChecked: true));
       expect(calls, ['HapticFeedbackType.lightImpact']);
 
-      tester.semantics.tap(find.semantics.byLabel('Milk'));
+      tester.semantics.tap(find.semantics.byLabel('Complete Milk'));
       await tester.pumpAndSettle();
       expect(tester.getSemantics(label), isSemantics(isChecked: false));
       expect(calls, ['HapticFeedbackType.lightImpact']);
 
-      tester.semantics.tap(find.semantics.byLabel('Milk'));
+      tester.semantics.tap(find.semantics.byLabel('Complete Milk'));
       await tester.pumpAndSettle();
       expect(tester.getSemantics(label), isSemantics(isChecked: true));
       expect(calls, List.filled(2, 'HapticFeedbackType.lightImpact'));
@@ -669,9 +669,8 @@ void main() {
       await _open(tester, _source());
       expect(find.byType(NotesBulder), findsNWidgets(3));
       expect(find.text('3 of 30 notes'), findsOneWidget);
-      // Card titles are set in capitals by the design system.
-      expect(find.text('GROCERIES'), findsOneWidget);
-      expect(find.text('0 / 2 DONE'), findsOneWidget);
+      expect(find.text('Groceries'), findsOneWidget);
+      expect(find.text('0/2'), findsOneWidget);
     });
 
     testWidgets(
@@ -859,7 +858,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(NotesBulder), findsOneWidget);
-      expect(find.text('IDEAS'), findsOneWidget);
+      expect(find.text('Ideas'), findsOneWidget);
       tester.view.resetViewInsets();
       await tester.pump();
       expect(tester.state<EditableTextState>(find.byType(EditableText)),
@@ -874,7 +873,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(NotesBulder), findsOneWidget);
-      expect(find.text('GROCERIES'), findsOneWidget);
+      expect(find.text('Groceries'), findsOneWidget);
     });
 
     testWidgets('a filter with no match says so', (tester) async {
@@ -897,7 +896,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(NotesBulder), findsOneWidget);
-      expect(find.text('IDEAS'), findsOneWidget);
+      expect(find.text('Ideas'), findsOneWidget);
       expect(find.byTooltip('Clear search'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Clear search'));
@@ -976,7 +975,7 @@ void main() {
       final source = _source();
       await _open(tester, source);
       final before = source.byId('b')!.toMap();
-      await tester.tap(find.text('IDEAS'));
+      await tester.tap(find.text('Ideas'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('note-title')), '');
       await tester.enterText(field('note-body'), '');
@@ -984,7 +983,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(source.saveCalls, 0);
       expect(source.byId('b')!.toMap(), before);
-      expect(find.text('IDEAS'), findsOneWidget);
+      expect(find.text('Ideas'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
     });
 
@@ -994,7 +993,7 @@ void main() {
         final source = _source();
         await _open(tester, source);
         final original = source.byId('b')!;
-        await tester.tap(find.text('IDEAS'));
+        await tester.tap(find.text('Ideas'));
         await tester.pumpAndSettle();
         await tester.enterText(
           field('note-body'),
@@ -1098,8 +1097,8 @@ void main() {
       source.byId('a')!.updatedAt = DateTime(2020, 9, 3, 7, 10);
       source.byId('a')!.items.first.done = true;
       await _open(tester, source);
-      expect(find.text('2020-09-03'), findsOneWidget);
-      expect(find.text('1 / 2 DONE'), findsOneWidget);
+      expect(find.text('2020 Sep 3'), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
     });
 
     testWidgets('ticking a checklist row saves the note', (tester) async {

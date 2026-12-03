@@ -374,7 +374,13 @@ void main() {
     testWidgets('changes waiting to sync: upload icon, dot and a counted label',
         (tester) async {
       await _pump(tester, pendingIds: const ['a', 'b']);
-      expect(find.byIcon(AtomicIcons.cloudUpload), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home-title-row')),
+          matching: find.byIcon(AtomicIcons.cloudUpload),
+        ),
+        findsOneWidget,
+      );
       expect(_semantics('Sync now, 2 changes waiting'), findsOneWidget);
     });
 
@@ -473,7 +479,7 @@ void main() {
       await _pump(tester);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('IDEAS'));
+      await tester.tap(find.text('Ideas'));
       await tester.pumpAndSettle();
       expect(find.byType(NotesCreaterPage), findsOneWidget);
       await tester.tap(find.byTooltip('Back to notes'));
@@ -493,8 +499,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'rocket');
       await tester.pump();
       await tester.pump();
-      expect(find.text('IDEAS'), findsOneWidget);
-      expect(find.text('TRIP'), findsNothing);
+      expect(find.text('Ideas'), findsOneWidget);
+      expect(find.text('Trip'), findsNothing);
       await tester.tap(_semantics('Settings and profile'));
       await tester.pumpAndSettle();
       expect(find.text('stub settings'), findsOneWidget);
@@ -502,8 +508,8 @@ void main() {
       await tester.pumpAndSettle();
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, 'rocket');
-      expect(find.text('IDEAS'), findsOneWidget);
-      expect(find.text('TRIP'), findsNothing);
+      expect(find.text('Ideas'), findsOneWidget);
+      expect(find.text('Trip'), findsNothing);
     });
 
     testWidgets('opening the keyboard keeps the header and the search focus',
@@ -530,7 +536,7 @@ void main() {
         'selection mode: the selection bar replaces the header row, and '
         'cancelling brings back the title and its actions', (tester) async {
       await _pump(tester);
-      await tester.longPress(find.text('IDEAS'));
+      await tester.longPress(find.text('Ideas'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
       // Spec (Selection bar): it replaces the title row, actions included.

@@ -76,13 +76,13 @@ void main() {
     expect(find.text('Finished'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
     expect(find.text('Conclusion'), findsOneWidget);
-    expect(find.text('1 / 2 DONE'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
     await tester.tap(find.text('Pending'));
     await tester.pump();
     await tester.pump();
     expect(source.byId('mixed')!.body,
         'Context\n- [x] Finished\n- [x] Pending\nConclusion');
-    expect(find.text('2 / 2 DONE'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
     bloc.add(const NotesFilterChanged(NoteFilter.todos));
     await tester.pump();
     expect(bloc.state.notes.map((n) => n.id), ['mixed']);

@@ -154,26 +154,26 @@ void main() {
   });
 
   group('NotesBulder', () {
-    // The Technical Editorial system sets headings and metadata in uppercase
-    // (Bebas Neue / JetBrains Mono), so these assertions lock that in.
-    testWidgets('renders a text note', (tester) async {
+    testWidgets('renders a text note preserving stored case', (tester) async {
       final note = Note.create()
         ..title = 'Shopping list'
         ..body = 'milk, bread';
       await tester.pumpWidget(_card(note));
 
-      expect(find.text('SHOPPING LIST'), findsOneWidget);
-      // Body copy is never case-transformed.
+      expect(find.text('Shopping list'), findsOneWidget);
+      expect(find.text('SHOPPING LIST'), findsNothing);
       expect(find.text('milk, bread'), findsOneWidget);
     });
 
     testWidgets('falls back to "Untitled" when the title is blank',
         (tester) async {
       await tester.pumpWidget(_card(Note.create()..body = 'body only'));
-      expect(find.text('UNTITLED'), findsOneWidget);
+      expect(find.text('Untitled'), findsOneWidget);
+      expect(find.text('UNTITLED'), findsNothing);
     });
 
-    testWidgets('shows checklist rows, and no done count or date', (tester) async {
+    testWidgets('shows checklist rows, compact progress, and relative date',
+        (tester) async {
       final note = Note.create(kind: NoteKind.todo)
         ..title = 'Trip'
         ..items = [
@@ -182,8 +182,9 @@ void main() {
         ];
       await tester.pumpWidget(_card(note));
 
-      // A clean card: title and rows only.
-      expect(find.text('1/2'), findsNothing);
+      expect(find.text('Trip'), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
+      expect(find.textContaining('Today '), findsOneWidget);
       expect(find.textContaining(RegExp(r'\d{4}-\d{2}-\d{2}')), findsNothing);
       expect(find.text('passport'), findsOneWidget);
       expect(find.text('tickets'), findsOneWidget);
@@ -209,10 +210,10 @@ void main() {
         onLongPress: () => held = true,
       ));
 
-      await tester.tap(find.text('TAP ME'));
+      await tester.tap(find.text('Tap me'));
       expect(tapped, isTrue);
 
-      await tester.longPress(find.text('TAP ME'));
+      await tester.longPress(find.text('Tap me'));
       expect(held, isTrue);
     });
   });
