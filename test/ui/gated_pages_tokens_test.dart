@@ -388,10 +388,25 @@ void main() {
       testWidgets('recovery text reads the theme tokens', (tester) async {
         _view(tester, height: 1400);
         await _openRecovery(tester, c, _Ports(), enabled: false);
+        final gatedHeader = find.byType(AtomicPageHeader);
+        expect(gatedHeader, findsOneWidget);
+        _expectNoLegacy(tester, gatedHeader);
         _expectToken(tester, 'recovery-unavailable', c.textPrimary);
 
         final ports = _Ports()..archiveBytes = Uint8List.fromList([1, 2, 3, 4]);
         await _openRecovery(tester, c, ports, enabled: true);
+        final header = find.byType(AtomicPageHeader);
+        expect(header, findsOneWidget);
+        final headerTitle = tester.widget<Text>(find.descendant(
+            of: header, matching: find.text('Backup and restore')));
+        expect(headerTitle.style!.color, c.textPrimary);
+        expect(headerTitle.style!.fontFamily, AtomicFonts.sans);
+        expect(find.byTooltip('Back'), findsOneWidget);
+        expect(tester.widget<Icon>(find.byIcon(AtomicIcons.arrowLeft)).color,
+            c.textPrimary);
+        expect(find.byType(AtomicIconButton), findsOneWidget);
+        _expectNoLegacy(tester, header);
+
         for (final key in [
           'recovery-local',
           'recovery-cloud',
@@ -402,7 +417,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('recovery-open')));
         await _settle(tester);
         _expectToken(tester, 'recovery-message', c.dangerText);
-        _expectNoLegacy(tester, find.byType(ListView));
+        _expectNoLegacy(tester, find.byType(Scaffold));
       });
 
       testWidgets('an approved archive restores; a changed one is refused',
@@ -517,29 +532,37 @@ void main() {
       });
     }
 
-    testWidgets('recovery, enabled and gated', (tester) async {
-      _narrowLargeText(tester);
-      await _openRecovery(tester, AtomicColors.dark, _Ports(), enabled: true);
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      await _openRecovery(tester, AtomicColors.dark, _Ports());
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    });
+    for (final MapEntry(key: name, value: c) in _themes.entries) {
+      testWidgets('recovery ($name), enabled and gated', (tester) async {
+        _narrowLargeText(tester);
+        await _openRecovery(tester, c, _Ports(), enabled: true);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AtomicPageHeader), findsOneWidget);
+        expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
+        await _openRecovery(tester, c, _Ports());
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AtomicPageHeader), findsOneWidget);
+      });
+    }
 
-    testWidgets('import preview', (tester) async {
-      _narrowLargeText(tester);
-      final preview = await tester.runAsync(() async => ImportValidator.inspect(
-          ArchiveByteSource.bytes(
-              await _archive([_note('a', 'Device A'), _note('e', 'New E')])),
-          local: _Ports()));
-      await tester.pumpWidget(_app(
-          AtomicColors.light,
-          Scaffold(
-              body: SingleChildScrollView(
-                  child: ImportPreviewView(preview: preview!)))));
-      expect(tester.takeException(), isNull);
-    });
+    for (final MapEntry(key: name, value: c) in _themes.entries) {
+      testWidgets('import preview ($name)', (tester) async {
+        _narrowLargeText(tester);
+        final preview = await tester.runAsync(() async => ImportValidator.inspect(
+            ArchiveByteSource.bytes(
+                await _archive([_note('a', 'Device A'), _note('e', 'New E')])),
+            local: _Ports()));
+        await tester.pumpWidget(_app(
+            c,
+            Scaffold(
+                body: SingleChildScrollView(
+                    child: ImportPreviewView(preview: preview!)))));
+        expect(tester.takeException(), isNull);
+        _expectNoLegacy(tester, find.byType(ImportPreviewView));
+      });
+    }
 
     testWidgets('browser gate', (tester) async {
       _narrowLargeText(tester);

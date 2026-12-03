@@ -4,9 +4,10 @@ import 'package:atomic_notes/recovery/import_preview_view.dart';
 import 'package:atomic_notes/recovery/import_validator.dart';
 import 'package:atomic_notes/recovery/restore_coordinator.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
-import 'package:atomic_notes/utility/component/my_appbar.dart';
+import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:flutter/material.dart';
 
 /// Backup and restore stays off until its device integration is accepted:
@@ -243,7 +244,19 @@ class _RecoveryPageState extends State<RecoveryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: const MyAppBar(text: 'Backup and restore'),
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(AtomicPageHeader.height),
+          child: SafeArea(
+            bottom: false,
+            child: AtomicPageHeader(
+              title: 'Backup and restore',
+              showTitle: true,
+              backIcon: Directionality.of(context) == TextDirection.rtl
+                  ? AtomicIcons.arrowRight
+                  : AtomicIcons.arrowLeft,
+            ),
+          ),
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(AtomicSpace.x4),
