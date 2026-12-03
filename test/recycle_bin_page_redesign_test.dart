@@ -7,12 +7,14 @@ import 'dart:async';
 
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/page/endpage/recycle_bin_page.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/feedback/empty_state.dart';
 import 'package:atomic_notes/ui/headers/page_header.dart';
+import 'package:atomic_notes/ui/motion/slide_to_confirm.dart';
 import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
-import 'package:atomic_notes/utility/component/slide_to_confirm.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -618,7 +620,8 @@ void main() {
       expect(find.textContaining('never synced'), findsNothing);
       expect(
           find.descendant(
-              of: find.byType(Dialog), matching: find.textContaining('Drive')),
+              of: find.byType(AtomicDialog<void>),
+              matching: find.textContaining('Drive')),
           findsNothing);
       expect(find.textContaining('Their cloud copies'), findsNothing);
 
@@ -641,7 +644,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Empty bin'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('CANCEL'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(find.byType(SlideToConfirm), findsNothing);
       expect(source.binNotes, hasLength(3));
@@ -670,7 +673,8 @@ void main() {
       expect(find.text('NOT UPLOADED'), findsNothing);
       expect(
           find.descendant(
-              of: find.byType(Dialog), matching: find.textContaining('Drive')),
+              of: find.byType(AtomicDialog<void>),
+              matching: find.textContaining('Drive')),
           findsNothing);
 
       await tester.drag(
@@ -1004,7 +1008,7 @@ void main() {
       source.changeBehindTheScenes(() =>
           source.all.add(_binned('late', title: 'Arrived', deletedAt: _now)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('CANCEL'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
       expect(source.binNotes, hasLength(4));
@@ -1147,5 +1151,155 @@ void main() {
       expect(button.onPressed, isNotNull);
       await _settleSnackBar(tester);
     });
+  });
+
+  group('Empty bin AtomicDialog migration', () {
+    testWidgets(
+        'Empty bin uses AtomicDialog + redesigned SlideToConfirm without track-tap bypass',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final source = _mixed();
+        await _pump(tester, source, theme: AtomicTheme.dark);
+
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Empty bin'));
+        await tester.pumpAndSettle();
+
+        final dialog =
+            tester.widget<AtomicDialog<void>>(find.byType(AtomicDialog<void>));
+        expect(dialog.destructive, isTrue);
+        expect(dialog.icon, AtomicIcons.trashX);
+        expect(find.byType(Dialog), findsNothing);
+
+        final slideFinder = find.byType(SlideToConfirm);
+        expect(slideFinder, findsOneWidget);
+        expect(
+            tester.widget<SlideToConfirm>(slideFinder).allowAlternativeActivation,
+            isFalse);
+        final thumb = find.byKey(SlideToConfirm.thumbKey);
+        await tester.ensureVisible(thumb);
+        await tester.tap(thumb);
+        await tester.pumpAndSettle();
+        expect(source.binNotes, hasLength(3));
+
+        final confirm = find.byKey(const ValueKey('drag-free-confirm'));
+        expect(tester.widget<AtomicButton>(confirm).variant,
+            AtomicButtonVariant.danger);
+        expect(
+            tester.getSemantics(find.text('NOT UPLOADED')).getSemanticsData().label,
+            'NOT UPLOADED');
+        expect(
+            tester
+                .widget<Text>(find.text('NOT UPLOADED'))
+                .style
+                ?.color,
+            AtomicColors.dark.dangerText);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets(
+        'Space on drag-free button admits one removal, announces progress, and ignores concurrent drag',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final source = _mixed()..syncGate = Completer<void>();
+        await _pump(tester, source);
+
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Empty bin'));
+        await tester.pumpAndSettle();
+
+        final button = find.byKey(const ValueKey('drag-free-confirm'));
+        await tester.ensureVisible(button);
+        Focus.of(tester.element(find.text('Delete approved notes permanently')))
+            .requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+
+        expect(source.syncCalls, 1);
+        final progress = find.text('Removing notes…');
+        await tester.ensureVisible(progress);
+        await tester.pump();
+        expect(
+            tester.getSemantics(progress).getSemanticsData().flagsCollection.isLiveRegion,
+            isTrue);
+        expect(tester.widget<AtomicButton>(button).busy, isTrue);
+        expect(
+            tester.widget<AtomicButton>(find.widgetWithText(AtomicButton, 'Cancel'))
+                .onPressed,
+            isNull);
+
+        await tester.drag(
+            find.byKey(SlideToConfirm.thumbKey), const Offset(600, 0),
+            warnIfMissed: false);
+        await tester.pump();
+        expect(source.syncCalls, 1);
+
+        source.syncGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(AtomicDialog<void>), findsNothing);
+        expect(source.binNotes, isEmpty);
+        expect(find.text('Recycle Bin emptied'), findsOneWidget);
+        await _settleSnackBar(tester);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    for (final (name, theme, c) in [
+      ('light', AtomicTheme.light, AtomicColors.light),
+      ('dark', AtomicTheme.dark, AtomicColors.dark),
+    ]) {
+      for (final direction in TextDirection.values) {
+        testWidgets(
+            'Empty bin dialog fits 320 dp at 2.0 text ($name, ${direction.name}), '
+            'flips chevron in RTL, and Cancel closes cleanly', (tester) async {
+          final source = _mixed();
+          await _pump(tester, source,
+              theme: theme,
+              width: 320,
+              height: 640,
+              textScale: 2,
+              direction: direction);
+
+          await tester.tap(find.byTooltip('More options'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Empty bin'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          expect(
+              find.byIcon(direction == TextDirection.rtl
+                  ? AtomicIcons.chevronLeft
+                  : AtomicIcons.chevronRight),
+              findsWidgets);
+          expect(
+              tester.widget<Text>(find.text('NOT UPLOADED')).style?.color,
+              c.dangerText);
+
+          final confirm = find.byKey(const ValueKey('drag-free-confirm'));
+          await tester.ensureVisible(confirm);
+          await tester.pumpAndSettle();
+          expect(confirm.hitTestable(), findsOneWidget);
+          expect(tester.getRect(confirm).right, lessThanOrEqualTo(320));
+
+          final cancel = find.widgetWithText(AtomicButton, 'Cancel');
+          await tester.ensureVisible(cancel);
+          await tester.pumpAndSettle();
+          expect(cancel.hitTestable(), findsOneWidget);
+          await tester.tap(cancel);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.byType(AtomicDialog<void>), findsNothing);
+          expect(source.binNotes, hasLength(3));
+        });
+      }
+    }
   });
 }

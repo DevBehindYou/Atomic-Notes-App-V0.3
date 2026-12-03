@@ -14,10 +14,10 @@ import 'package:atomic_notes/ui/cards/atomic_card.dart';
 import 'package:atomic_notes/ui/feedback/empty_state.dart';
 import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:atomic_notes/ui/motion/entrance.dart';
+import 'package:atomic_notes/ui/motion/slide_to_confirm.dart';
 import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
 import 'package:atomic_notes/ui/overlays/atomic_sheet.dart';
 import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
-import 'package:atomic_notes/utility/component/slide_confirm_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -523,30 +523,20 @@ class _RecycleBinViewState extends State<_RecycleBinView> {
     // Frozen with the words: a note deleted while the slide is open is not
     // part of it.
     final removal = _remover.confirm(notes, wholeBin: true);
-    showDialog<void>(
+    showAtomicDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => SlideConfirmDialog(
-        title: 'Empty the Recycle Bin',
-        slideLabel: 'empty bin',
-        alternativeConfirmLabel: 'Delete approved notes permanently',
+      icon: AtomicIcons.trashX,
+      destructive: true,
+      title: 'Empty the Recycle Bin',
+      actions: const [],
+      content: _EmptyBinConfirmation(
         consequences: RecycleBinPage.emptyBinConsequences(notes,
             stepOf: (n) => removal.stepOf(n.id) ?? BinRemovalStep.of(n)),
         warning: RecycleBinPage.emptyBinWarning(notes,
             stepOf: (n) => removal.stepOf(n.id) ?? BinRemovalStep.of(n)),
         onConfirmed: () async {
           final message = await _remover.remove(removal);
-          if (dialogContext.mounted) {
-            final route = ModalRoute.of(dialogContext);
-            if (route != null && route.isActive) {
-              final navigator = Navigator.of(dialogContext);
-              if (route.isCurrent) {
-                navigator.pop();
-              } else {
-                navigator.removeRoute(route);
-              }
-            }
-          }
           if (mounted) _show(message);
         },
       ),
@@ -716,6 +706,171 @@ class _BinCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Deliberate confirmation inside [AtomicDialog] for emptying the Recycle Bin:
+/// either a full slide across [SlideToConfirm] or the accessible
+/// 'Delete approved notes permanently' button, sharing a single admission.
+class _EmptyBinConfirmation extends StatefulWidget {
+  const _EmptyBinConfirmation({
+    required this.consequences,
+    required this.warning,
+    required this.onConfirmed,
+  });
+
+  final List<String> consequences;
+  final String? warning;
+  final Future<void> Function() onConfirmed;
+
+  @override
+  State<_EmptyBinConfirmation> createState() => _EmptyBinConfirmationState();
+}
+
+class _EmptyBinConfirmationState extends State<_EmptyBinConfirmation> {
+  bool _admitted = false;
+
+  bool get _canSubmit =>
+      mounted && !_admitted && ModalRoute.of(context)?.isCurrent == true;
+
+  Future<void> _confirm() async {
+    if (!_canSubmit) return;
+    setState(() => _admitted = true);
+    try {
+      await widget.onConfirmed();
+    } finally {
+      if (mounted) {
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) {
+          final navigator = Navigator.of(context);
+          if (route.isCurrent) {
+            navigator.pop();
+          } else {
+            navigator.removeRoute(route);
+          }
+        }
+      }
+    }
+  }
+
+  void _cancel() {
+    if (!_canSubmit) return;
+    _admitted = true;
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final warning = widget.warning;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final line in widget.consequences)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AtomicSpace.x2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? AtomicIcons.chevronLeft
+                        : AtomicIcons.chevronRight,
+                    size: 16,
+                    color: c.dangerText,
+                  ),
+                ),
+                const SizedBox(width: AtomicSpace.x2),
+                Expanded(
+                  child: Text(
+                    line,
+                    style: AtomicType.bodyMedium.copyWith(color: c.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (warning != null) ...[
+          const SizedBox(height: AtomicSpace.x2),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surfaceInset,
+              borderRadius: AtomicRadius.mediumAll,
+              border: Border.all(color: c.danger),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AtomicSpace.x3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        AtomicIcons.alertTriangle,
+                        size: 16,
+                        color: c.dangerText,
+                      ),
+                      const SizedBox(width: AtomicSpace.x2),
+                      Expanded(
+                        child: Text(
+                          'NOT UPLOADED',
+                          style: AtomicType.labelMedium
+                              .copyWith(color: c.dangerText),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AtomicSpace.x2),
+                  Text(
+                    warning,
+                    style: AtomicType.bodyMedium.copyWith(color: c.textPrimary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: AtomicSpace.x4),
+        Text(
+          'Slide to empty bin',
+          style: AtomicType.labelLarge.copyWith(color: c.textPrimary),
+        ),
+        const SizedBox(height: AtomicSpace.x2),
+        IgnorePointer(
+          ignoring: _admitted,
+          child: SlideToConfirm(
+            label: 'empty bin',
+            allowAlternativeActivation: false,
+            onConfirmed: _confirm,
+          ),
+        ),
+        if (_admitted) ...[
+          const SizedBox(height: AtomicSpace.x2),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Removing notes…',
+              style: AtomicType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+          ),
+        ],
+        const SizedBox(height: AtomicSpace.x3),
+        AtomicButton.danger(
+          key: const ValueKey('drag-free-confirm'),
+          label: 'Delete approved notes permanently',
+          busy: _admitted,
+          expand: true,
+          onPressed: _admitted ? null : _confirm,
+        ),
+        const SizedBox(height: AtomicSpace.x2),
+        AtomicButton.text(
+          label: 'Cancel',
+          onPressed: _admitted ? null : _cancel,
+        ),
+      ],
     );
   }
 }
