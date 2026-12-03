@@ -16,8 +16,11 @@ import 'package:atomic_notes/recovery/recovery_page.dart';
 import 'package:atomic_notes/recovery/restore_coordinator.dart';
 import 'package:atomic_notes/theme/app_tokens.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
+import 'package:atomic_notes/ui/buttons/atomic_icon_button.dart';
+import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -327,6 +330,19 @@ void main() {
         _view(tester);
         final notes = _GuestNotes()..failures = [StateError('disk full')];
         await _openGuest(tester, c, notes);
+        final header = find.byType(AtomicPageHeader);
+        expect(header, findsOneWidget);
+        final headerTitle = tester.widget<Text>(find.descendant(
+            of: header, matching: find.text('Guest notes')));
+        expect(headerTitle.style!.color, c.textPrimary);
+        expect(headerTitle.style!.fontFamily, AtomicFonts.sans);
+        expect(find.byTooltip('Back'), findsOneWidget);
+        expect(
+            tester.widget<Icon>(find.byIcon(AtomicIcons.arrowLeft)).color,
+            c.textPrimary);
+        expect(find.byType(AtomicIconButton), findsOneWidget);
+        _expectNoLegacy(tester, header);
+
         _expectToken(tester, 'guest-status', c.textPrimary);
         await _writeGuestNote(tester, 'Groceries', 'Milk');
         _expectToken(tester, 'guest-error', c.dangerText);
@@ -477,25 +493,29 @@ void main() {
   }
 
   group('320 dp at 200% text', () {
-    testWidgets('Guest, with a pending draft', (tester) async {
-      // The note is written at phone size (the editor is outside this row),
-      // then the page is shown narrow with large text.
-      _view(tester);
-      final notes = _GuestNotes()..failures = [StateError('disk full')];
-      await _openGuest(tester, AtomicColors.dark, notes);
-      await _writeGuestNote(tester, 'A long unsaved title', 'Body');
-      _narrowLargeText(tester);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      final pending = find.byKey(const ValueKey('guest-pending'));
-      await tester.scrollUntilVisible(pending, 80,
-          scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      expect(pending, findsOneWidget);
-      expect(find.byKey(const ValueKey('guest-pending-discard')).hitTestable(),
-          findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    for (final MapEntry(key: name, value: c) in _themes.entries) {
+      testWidgets('Guest ($name), with a pending draft', (tester) async {
+        // The note is written at phone size (the editor is outside this row),
+        // then the page is shown narrow with large text.
+        _view(tester);
+        final notes = _GuestNotes()..failures = [StateError('disk full')];
+        await _openGuest(tester, c, notes);
+        await _writeGuestNote(tester, 'A long unsaved title', 'Body');
+        _narrowLargeText(tester);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AtomicPageHeader), findsOneWidget);
+        expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
+        final pending = find.byKey(const ValueKey('guest-pending'));
+        await tester.scrollUntilVisible(pending, 80,
+            scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        expect(pending, findsOneWidget);
+        expect(find.byKey(const ValueKey('guest-pending-discard')).hitTestable(),
+            findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('recovery, enabled and gated', (tester) async {
       _narrowLargeText(tester);

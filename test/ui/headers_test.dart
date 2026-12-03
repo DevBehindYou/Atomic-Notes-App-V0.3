@@ -1,5 +1,6 @@
 // Page header, page title and selection bar (screens and components specs).
 
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:atomic_notes/ui/headers/selection_bar.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +69,29 @@ void main() {
           theme: theme,
         );
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('defaults backIcon to arrowLeft and honors an explicit override',
+          (tester) async {
+        await pumpThemed(tester, const AtomicPageHeader(title: 'Guest notes'),
+            theme: theme);
+        expect(find.byIcon(AtomicIcons.arrowLeft), findsOneWidget);
+        expect(find.byIcon(AtomicIcons.arrowRight), findsNothing);
+
+        var backed = false;
+        await pumpThemed(
+          tester,
+          AtomicPageHeader(
+            title: 'Guest notes',
+            backIcon: AtomicIcons.arrowRight,
+            onBack: () => backed = true,
+          ),
+          theme: theme,
+        );
+        expect(find.byIcon(AtomicIcons.arrowRight), findsOneWidget);
+        expect(find.byIcon(AtomicIcons.arrowLeft), findsNothing);
+        await tester.tap(find.byTooltip('Back'));
+        expect(backed, isTrue);
       });
     });
 

@@ -3,9 +3,10 @@ import 'package:atomic_notes/database/note_projection.dart';
 import 'package:atomic_notes/page/notes_editor_page.dart';
 import 'package:atomic_notes/profile/guest_profile_store.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
-import 'package:atomic_notes/utility/component/my_appbar.dart';
+import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:flutter/material.dart';
 
 /// Guest mode stays off until its gate is accepted (C17). Default builds
@@ -265,8 +266,20 @@ class _GuestWorkspacePageState extends State<GuestWorkspacePage> {
           if (!didPop) _confirmLeave();
         },
         child: Scaffold(
-          appBar: MyAppBar(
-              text: 'Guest notes', onBack: () => Navigator.maybePop(context)),
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(AtomicPageHeader.height),
+            child: SafeArea(
+              bottom: false,
+              child: AtomicPageHeader(
+                title: 'Guest notes',
+                showTitle: true,
+                backIcon: Directionality.of(context) == TextDirection.rtl
+                    ? AtomicIcons.arrowRight
+                    : AtomicIcons.arrowLeft,
+                onBack: () => Navigator.maybePop(context),
+              ),
+            ),
+          ),
           floatingActionButton: FloatingActionButton.extended(
             key: const ValueKey('guest-new-note'),
             onPressed:

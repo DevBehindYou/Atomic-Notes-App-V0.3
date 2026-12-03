@@ -5,8 +5,14 @@ import 'package:atomic_notes/authentication/auth_pages/login_page.dart';
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/profile/guest_profile_store.dart';
 import 'package:atomic_notes/profile/guest_workspace_page.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/ui/controls/atomic_checkbox.dart';
+import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import '../notes_editor_page_test.dart' as editor show field;
@@ -450,8 +456,9 @@ void main() {
     expect(find.text('Unsaved note: Draft'), findsOneWidget);
     expect(find.text('Open guest'), findsNothing);
 
-    // The app bar's back block asks too; only an explicit discard leaves.
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    // The accessible header Back control asks too; only an explicit discard leaves.
+    expect(find.bySemanticsLabel('Back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('guest-leave-discard')));
     await tester.pumpAndSettle();
@@ -462,7 +469,7 @@ void main() {
     await tester.tap(find.text('Open guest'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('guest-pending')), findsNothing);
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Open guest'), findsOneWidget,
         reason: 'with nothing pending, Back leaves at once');
@@ -499,4 +506,286 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'header shows accessible title and Back button with 48 dp target, '
+      'clears status bar, and exits cleanly via keyboard when no draft is pending',
+      (tester) async {
+    phone(tester);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPadding);
+    final handle = tester.ensureSemantics();
+    try {
+      await openPushed(tester, _MemoryNotes());
+      expect(find.byType(AtomicPageHeader), findsOneWidget);
+      expect(find.byIcon(AtomicIcons.arrowLeft), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+
+      final backSemantics = tester.getSemantics(find.bySemanticsLabel('Back'));
+      final backData = backSemantics.getSemanticsData();
+      expect(backData.flagsCollection.isButton, isTrue);
+      expect(backData.hasAction(SemanticsAction.tap), isTrue);
+
+      final backSize = tester.getSize(find.bySemanticsLabel('Back'));
+      expect(backSize.width, greaterThanOrEqualTo(48));
+      expect(backSize.height, greaterThanOrEqualTo(48));
+
+      final titleRect = tester.getRect(find.text('Guest notes'));
+      expect(titleRect.top, greaterThanOrEqualTo(24));
+      final titleData =
+          tester.getSemantics(find.text('Guest notes')).getSemanticsData();
+      expect(titleData.flagsCollection.isHeader, isTrue);
+
+      // Keyboard activation on the focused Back control pops a clean page.
+      Focus.of(tester.element(find.byIcon(AtomicIcons.arrowLeft)))
+          .requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Open guest'), findsOneWidget);
+      expect(find.byType(GuestWorkspacePage), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets(
+      'canceling header Back keeps pending draft actions (retry, edit, discard)',
+      (tester) async {
+    phone(tester);
+    final notes = _MemoryNotes()..failures = [StateError('disk full')];
+    await openPushed(tester, notes);
+    await writeNote(tester, 'Kept', 'Body v1');
+
+    // Keyboard-activated Back is blocked and asks to keep or discard.
+    Focus.of(tester.element(find.byIcon(AtomicIcons.arrowLeft))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved note'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('guest-leave-keep')));
+    await tester.pumpAndSettle();
+
+    // Keeping stays on the workspace and preserves Edit / Retry / Discard.
+    expect(find.byType(GuestWorkspacePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('guest-pending-retry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('guest-pending-edit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('guest-pending-discard')), findsOneWidget);
+
+    // Edit preserves the draft; retry stores it and allows clean Back exit.
+    notes.failures = [StateError('still full')];
+    await tester.tap(find.byKey(const ValueKey('guest-pending-edit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('note-title')), 'Kept v2');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved note: Kept v2'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('guest-pending-retry')));
+    await tester.pumpAndSettle();
+    expect(notes.notes().single.title, 'Kept v2');
+    expect(find.byKey(const ValueKey('guest-pending')), findsNothing);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open guest'), findsOneWidget);
+  });
+
+  testWidgets(
+      'optional Login guestEntry route pushes Guest with new header and Back '
+      'returns while default builds keep Guest off', (tester) async {
+    expect(GuestFeature.enabled, isFalse);
+    expect(const LoginPage().guestEntry, isFalse);
+
+    loginView(tester);
+    HttpOverrides.global = network;
+    addTearDown(() => HttpOverrides.global = null);
+    final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('atomic-guest-login-')))!;
+    Hive.init(directory.path);
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AtomicTheme.light,
+          home: const LoginPage(guestEntry: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final guestEntryButton = find.byKey(const ValueKey('login-guest'));
+      expect(guestEntryButton, findsOneWidget);
+
+      await tester.tap(guestEntryButton);
+      await tester.pump();
+      await settleIo(
+          tester,
+          () =>
+              find.byType(GuestWorkspacePage).evaluate().isNotEmpty &&
+              newNote(tester).onPressed != null);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(GuestWorkspacePage), findsOneWidget);
+      expect(find.byType(AtomicPageHeader), findsOneWidget);
+      expect(find.text('Guest notes'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.bySemanticsLabel('Back'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GuestWorkspacePage), findsNothing);
+      expect(_googleButton, findsOneWidget);
+      expect(guestEntryButton, findsOneWidget);
+      expect(network.attempts, 0, reason: 'no network call on Login -> Guest');
+    } finally {
+      var closed = false;
+      unawaited(Hive.close().then((_) => closed = true));
+      await settleIo(tester, () => closed);
+      await tester.runAsync(() async {
+        if (directory.existsSync()) {
+          await directory.delete(recursive: true);
+        }
+      });
+    }
+  });
+
+  group('Guest header layout across palettes at 320 dp and 2.0 text', () {
+    for (final MapEntry(key: name, value: theme) in {
+      'light': AtomicTheme.light,
+      'dark': AtomicTheme.dark,
+    }.entries) {
+      for (final direction in TextDirection.values) {
+        testWidgets('$name (${direction.name}) fits cleanly and clears padding',
+            (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(320, 640);
+          tester.view.padding = const FakeViewPadding(top: 24);
+          addTearDown(tester.view.reset);
+          tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+          HttpOverrides.global = network;
+          addTearDown(() => HttpOverrides.global = null);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) =>
+                  Directionality(textDirection: direction, child: child!),
+              home: GuestWorkspacePage(notes: _MemoryNotes()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(AtomicPageHeader), findsOneWidget);
+          final titleFinder = find.descendant(
+              of: find.byType(AtomicPageHeader),
+              matching: find.text('Guest notes'));
+          expect(titleFinder, findsOneWidget);
+          final titleWidget = tester.widget<Text>(titleFinder);
+          final colors = theme.extension<AtomicColors>()!;
+          expect(titleWidget.style?.color, colors.textPrimary);
+
+          final backFinder = find.byTooltip('Back');
+          expect(backFinder.hitTestable(), findsOneWidget);
+          final backRect = tester.getRect(backFinder);
+          expect(backRect.top, greaterThanOrEqualTo(24));
+          expect(backRect.right, lessThanOrEqualTo(320));
+          expect(tester.getRect(titleFinder).right, lessThanOrEqualTo(320));
+
+          final arrow = _inspectHeaderBackArrow(tester);
+          expect(arrow.color, colors.textPrimary);
+          if (direction == TextDirection.rtl) {
+            expect(arrow.icon, AtomicIcons.arrowRight);
+            expect(arrow.centerX, greaterThan(160));
+            expect(arrow.effectiveLeftAxis, lessThan(0));
+          } else {
+            expect(arrow.icon, AtomicIcons.arrowLeft);
+            expect(arrow.centerX, lessThan(160));
+            expect(arrow.effectiveLeftAxis, greaterThan(0));
+          }
+        });
+      }
+    }
+  });
+
+  testWidgets(
+      'Back arrow points left in LTR and right in RTL, moves to trailing edge, '
+      'and exits cleanly in RTL', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+
+    HttpOverrides.global = network;
+    addTearDown(() => HttpOverrides.global = null);
+
+    final axes = <TextDirection, double>{};
+    final centers = <TextDirection, double>{};
+    for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(direction),
+          theme: AtomicTheme.light,
+          builder: (context, child) =>
+              Directionality(textDirection: direction, child: child!),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GuestWorkspacePage(notes: _MemoryNotes()),
+                    ),
+                  ),
+                  child: const Text('Open guest'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open guest'));
+      await tester.pumpAndSettle();
+
+      final arrow = _inspectHeaderBackArrow(tester);
+      axes[direction] = arrow.effectiveLeftAxis;
+      centers[direction] = arrow.centerX;
+
+      final backSize = tester.getSize(find.bySemanticsLabel('Back'));
+      expect(backSize.width, greaterThanOrEqualTo(48));
+      expect(backSize.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open guest'), findsOneWidget);
+      expect(find.byType(GuestWorkspacePage), findsNothing);
+    }
+
+    expect(centers[TextDirection.ltr]!, lessThan(160));
+    expect(centers[TextDirection.rtl]!, greaterThan(160));
+    expect(axes[TextDirection.ltr]!, greaterThan(0));
+    expect(axes[TextDirection.rtl]!, lessThan(0));
+  });
+}
+
+({IconData icon, Color? color, double centerX, double effectiveLeftAxis})
+    _inspectHeaderBackArrow(WidgetTester tester) {
+  final glyph = find.descendant(
+      of: find.byType(AtomicPageHeader), matching: find.byType(Icon));
+  expect(glyph, findsOneWidget);
+  final iconWidget = tester.widget<Icon>(glyph);
+  final icon = iconWidget.icon!;
+  expect([Icons.arrow_back, AtomicIcons.arrowLeft, AtomicIcons.arrowRight],
+      contains(icon));
+  final paint = tester.renderObject<RenderBox>(
+      find.descendant(of: glyph, matching: find.byType(RichText)));
+  final paintAxis = paint.localToGlobal(const Offset(1, 0)).dx -
+      paint.localToGlobal(Offset.zero).dx;
+  return (
+    icon: icon,
+    color: iconWidget.color,
+    centerX: tester.getCenter(glyph).dx,
+    effectiveLeftAxis: (icon == AtomicIcons.arrowRight ? -1 : 1) * paintAxis,
+  );
 }
