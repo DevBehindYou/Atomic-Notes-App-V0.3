@@ -2,7 +2,7 @@
 // neither Hive nor the network.
 
 import 'package:atomic_notes/page/endpage/recycle_bin_page.dart';
-import 'package:atomic_notes/utility/component/slide_to_confirm.dart';
+import 'package:atomic_notes/ui/motion/slide_to_confirm.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
