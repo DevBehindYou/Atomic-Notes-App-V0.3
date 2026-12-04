@@ -4,18 +4,26 @@ import 'dart:ui' show Tristate;
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/note_document.dart';
 import 'package:atomic_notes/database/note_projection.dart';
+import 'package:atomic_notes/page/home_page.dart';
+import 'package:atomic_notes/page/notes_editor_page.dart';
+import 'package:atomic_notes/state/notes/notes_bloc.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
+import 'package:atomic_notes/ui/buttons/atomic_fab.dart';
 import 'package:atomic_notes/ui/chips/status_chip.dart';
 import 'package:atomic_notes/ui/controls/atomic_checkbox.dart';
 import 'package:atomic_notes/ui/rows/checklist_row.dart';
 import 'package:atomic_notes/utility/component/notes_builder.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_notes_source.dart';
 
 final String _sampleJpegBase64 = base64Encode(const [
   0xff,
@@ -514,5 +522,397 @@ void main() {
         },
       );
     }
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      'plain to-do card bounds 300-word item to 2 lines at 320 dp and scale $scale with full semantics and 48 dp target',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final shortText = List.filled(30, 'review').join(' ');
+        final longText = List.filled(300, 'review').join(' ');
+        final toggles = <int>[];
+        var cardTaps = 0;
+
+        Future<double> pumpTodo(String text, {bool selectionMode = false}) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AtomicTheme.light,
+              home: Scaffold(
+                body: ListView(
+                  children: [
+                    NotesBulder(
+                      note: Note(
+                        id: 'bounded-plain',
+                        title: 'Runbook items',
+                        kind: NoteKind.todo,
+                        items: [TodoItem(text: text)],
+                      ),
+                      selected: false,
+                      selectionMode: selectionMode,
+                      onTap: () => cardTaps++,
+                      onLongPress: () {},
+                      onToggleItem: toggles.add,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          return tester.getSize(find.byType(NotesBulder)).height;
+        }
+
+        final shortHeight = await pumpTodo(shortText);
+        final longHeight = await pumpTodo(longText);
+        expect(longHeight, lessThanOrEqualTo(shortHeight + 4));
+        expect(tester.takeException(), isNull);
+
+        final textFinder = find.text(longText);
+        expect(textFinder, findsOneWidget);
+        final textWidget = tester.widget<Text>(textFinder);
+        expect(textWidget.data, longText);
+        expect(textWidget.maxLines, 2);
+        expect(textWidget.overflow, TextOverflow.ellipsis);
+
+        final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+        expect(paragraph.didExceedMaxLines, isTrue);
+
+        final semHandle = tester.ensureSemantics();
+        expect(find.bySemanticsLabel('Complete $longText'), findsOneWidget);
+        semHandle.dispose();
+
+        final pillGesture = find
+            .ancestor(of: textFinder, matching: find.byType(GestureDetector))
+            .first;
+        expect(tester.getSize(pillGesture).height, greaterThanOrEqualTo(48));
+        await tester.tap(pillGesture);
+        expect(toggles, [0]);
+        expect(cardTaps, 0);
+
+        await pumpTodo(longText, selectionMode: true);
+        await tester.tap(textFinder);
+        expect(toggles, [0]);
+        expect(cardTaps, 1);
+      },
+    );
+  }
+
+  testWidgets(
+    'mixed document bounds 300-word checklist line while preserving index, selection suppression, and semantics',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 680);
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final shortText = List.filled(30, 'inspect').join(' ');
+      final longText = List.filled(300, 'inspect').join(' ');
+
+      Note buildMixed(String checklistItem) {
+        final base = Note(id: 'mixed-long', title: 'Site audit');
+        final doc = NoteDocument.fromNote(base)
+          ..replaceText(0, 'Opening summary')
+          ..insertChecklistAfter(0)
+          ..replaceText(1, checklistItem);
+        final idx2 = doc.insertChecklistAfter(1);
+        doc.replaceText(idx2, 'Second check');
+        return doc.toNote(base);
+      }
+
+      final toggles = <int>[];
+      var cardTaps = 0;
+
+      Future<double> pumpMixed(Note n, {bool selectionMode = false}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AtomicTheme.dark,
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  NotesBulder(
+                    note: n,
+                    projection: NoteProjection.fromNote(n),
+                    selected: selectionMode,
+                    selectionMode: selectionMode,
+                    onTap: () => cardTaps++,
+                    onLongPress: () {},
+                    onToggleItem: toggles.add,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return tester.getSize(find.byType(NotesBulder)).height;
+      }
+
+      final shortHeight = await pumpMixed(buildMixed(shortText));
+      final longHeight = await pumpMixed(buildMixed(longText));
+      expect(longHeight, lessThanOrEqualTo(shortHeight + 4));
+      expect(tester.takeException(), isNull);
+
+      final longFinder = find.text(longText);
+      expect(longFinder, findsOneWidget);
+      final longWidget = tester.widget<Text>(longFinder);
+      expect(longWidget.maxLines, 2);
+      expect(longWidget.overflow, TextOverflow.ellipsis);
+      expect(
+        tester.renderObject<RenderParagraph>(longFinder).didExceedMaxLines,
+        isTrue,
+      );
+
+      final semHandle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel('Complete $longText'), findsOneWidget);
+      semHandle.dispose();
+
+      await tester.tap(longFinder);
+      await tester.tap(find.text('Second check'));
+      expect(toggles, [1, 2]);
+      expect(cardTaps, 0);
+
+      await pumpMixed(buildMixed(longText), selectionMode: true);
+      await tester.tap(longFinder);
+      expect(toggles, [1, 2]);
+      expect(cardTaps, 1);
+    },
+  );
+
+  for (final themeEntry in {
+    'light': AtomicTheme.light,
+    'dark': AtomicTheme.dark,
+  }.entries) {
+    testWidgets(
+      '${themeEntry.key}: featured horizontal pills clamp width and 2 lines at 320 dp 2.0x text and keep Beta tappable',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 680);
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final shortText = List.filled(30, 'deploy').join(' ');
+        final longText = List.filled(300, 'deploy').join(' ');
+        final toggled = <int>[];
+        var cardTaps = 0;
+
+        Future<double> pumpFeatured(
+          String firstItem, {
+          bool selectionMode = false,
+        }) async {
+          final n = Note(
+            id: 'feat-long',
+            title: 'Release runbook',
+            pinned: true,
+            kind: NoteKind.todo,
+            items: [TodoItem(text: firstItem), TodoItem(text: 'Beta')],
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: themeEntry.value,
+              home: Scaffold(
+                body: ListView(
+                  children: [
+                    NotesBulder(
+                      note: n,
+                      featured: true,
+                      selected: selectionMode,
+                      selectionMode: selectionMode,
+                      onTap: () => cardTaps++,
+                      onLongPress: () {},
+                      onToggleItem: toggled.add,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          return tester.getSize(find.byType(NotesBulder)).height;
+        }
+
+        final shortHeight = await pumpFeatured(shortText);
+        final longHeight = await pumpFeatured(longText);
+        expect(longHeight, lessThanOrEqualTo(shortHeight + 4));
+        expect(tester.takeException(), isNull);
+
+        final longFinder = find.text(longText);
+        final longTextWidget = tester.widget<Text>(longFinder);
+        expect(longTextWidget.maxLines, 2);
+        expect(longTextWidget.overflow, TextOverflow.ellipsis);
+        final paragraph = tester.renderObject<RenderParagraph>(longFinder);
+        expect(paragraph.didExceedMaxLines, isTrue);
+        expect(paragraph.size.width.isFinite, isTrue);
+        expect(paragraph.size.width, lessThanOrEqualTo(260));
+
+        final semHandle = tester.ensureSemantics();
+        expect(find.bySemanticsLabel('Complete $longText'), findsOneWidget);
+        semHandle.dispose();
+
+        final pillGesture = find
+            .ancestor(of: longFinder, matching: find.byType(GestureDetector))
+            .first;
+        expect(tester.getSize(pillGesture).height, greaterThanOrEqualTo(48));
+
+        await tester.drag(
+          find.byType(SingleChildScrollView),
+          const Offset(-250, 0),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Beta'));
+        expect(toggled, [1]);
+        expect(cardTaps, 0);
+
+        await tester.drag(
+          find.byType(SingleChildScrollView),
+          const Offset(250, 0),
+        );
+        await tester.pumpAndSettle();
+        await pumpFeatured(longText, selectionMode: true);
+        await tester.tap(longFinder);
+        expect(toggled, [1]);
+        expect(cardTaps, 1);
+      },
+    );
+  }
+
+  for (final themeEntry in {
+    'light': (AtomicTheme.light, AtomicColors.light),
+    'dark': (AtomicTheme.dark, AtomicColors.dark),
+  }.entries) {
+    final (theme, c) = themeEntry.value;
+    testWidgets(
+      '${themeEntry.key}: Home 320 dp 2.0x text preserves stored casing, ADR-009 contrast, FAB clearance, and full item in editor',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
+
+        final longItem = List.filled(300, 'verification').join(' ');
+        final source = FakeNotesSource(
+          notes: [
+            syncedNote(
+              'n1',
+              title: 'Alpha note',
+              body: 'First card body',
+              createdAt: DateTime.utc(2026, 9, 4),
+            ),
+            syncedNote(
+              'n2',
+              title: 'Middle checklist',
+              kind: NoteKind.todo,
+              items: [TodoItem(text: longItem)],
+              createdAt: DateTime.utc(2026, 9, 3),
+            ),
+            Note(
+              id: 'n3',
+              title: 'Weekly triage',
+              kind: NoteKind.todo,
+              important: true,
+              dirty: false,
+              items: [TodoItem(text: longItem)],
+              createdAt: DateTime.utc(2026, 9, 2),
+              updatedAt: DateTime.utc(2026, 9, 2),
+            ),
+          ],
+        );
+        final bloc = NotesBloc(
+          source: source,
+          isSyncEnabled: () => false,
+          isOnline: () async => false,
+        );
+        addTearDown(() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await bloc.close();
+          source.dispose();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: BlocProvider<NotesBloc>.value(
+              value: bloc,
+              child: HomePage(now: () => DateTime(2026, 9, 4, 12)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+
+        for (var i = 0; i < 4; i++) {
+          await tester.drag(
+            find.byType(CustomScrollView),
+            const Offset(0, -600),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+
+        expect(find.text('Weekly triage'), findsOneWidget);
+        expect(find.text('WEEKLY TRIAGE'), findsNothing);
+        final lastCardFinder = find.byKey(const ValueKey('n3'));
+        final titleText = tester.widget<Text>(find.text('Weekly triage'));
+        expect(titleText.style?.color, c.importantTitle);
+        expect(
+          _contrast(c.importantTitle, c.inverseSurface),
+          greaterThanOrEqualTo(4.5),
+        );
+
+        final lastRect = tester.getRect(lastCardFinder);
+        final fabRect = tester.getRect(find.byType(AtomicFab));
+        expect(lastRect.bottom, lessThanOrEqualTo(fabRect.top));
+
+        await tester.tap(find.text('Weekly triage'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NotesCreaterPage), findsOneWidget);
+
+        final editor = tester.widget<NotesCreaterPage>(
+          find.byType(NotesCreaterPage),
+        );
+        expect(editor.note.items.single.text, longItem);
+
+        final itemLocator = find.byWidgetPredicate(
+          (w) => w is NoteFieldLocator && w.name == 'note-item-0',
+          skipOffstage: false,
+        );
+        final editorScroll = find.descendant(
+          of: find.byType(NotesCreaterPage),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          itemLocator,
+          150,
+          scrollable: editorScroll.first,
+        );
+        await tester.pumpAndSettle();
+
+        final fields = tester
+            .widgetList<TextField>(
+              find.descendant(
+                of: itemLocator,
+                matching: find.byType(TextField, skipOffstage: false),
+                skipOffstage: false,
+              ),
+            )
+            .where((f) => f.controller?.text == longItem)
+            .toList();
+        expect(fields, hasLength(1));
+        expect(fields.single.maxLines, isNull);
+      },
+    );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/note_document.dart';
 import 'package:atomic_notes/database/note_projection.dart';
@@ -322,21 +324,31 @@ class NotesBulder extends StatelessWidget {
     if (rows.isEmpty) return const SizedBox.shrink();
 
     final Widget content = featured
-        ? SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (int i = 0; i < rows.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AtomicSpace.x2),
-                  _checklistPill(
-                    index: i,
-                    text: rows[i].text,
-                    done: rows[i].done,
-                    tone: pillTone,
-                  ),
-                ],
-              ],
-            ),
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final double maxPillWidth = constraints.maxWidth.isFinite
+                  ? math.min(260.0, constraints.maxWidth)
+                  : 260.0;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int i = 0; i < rows.length; i++) ...[
+                      if (i > 0) const SizedBox(width: AtomicSpace.x2),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxPillWidth),
+                        child: _checklistPill(
+                          index: i,
+                          text: rows[i].text,
+                          done: rows[i].done,
+                          tone: pillTone,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -382,6 +394,7 @@ class NotesBulder extends StatelessWidget {
       text: text,
       done: done,
       tone: tone,
+      maxLines: 2,
       semanticsLabel:
           text.trim().isEmpty ? 'Checklist item ${index + 1}' : null,
       onToggle: selectionMode ? null : () => onToggleItem(index),

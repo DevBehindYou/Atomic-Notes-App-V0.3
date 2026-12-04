@@ -8,6 +8,7 @@ import 'package:atomic_notes/ui/controls/atomic_checkbox.dart';
 import 'package:atomic_notes/ui/rows/checklist_row.dart';
 import 'package:atomic_notes/ui/rows/settings_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/themed.dart';
@@ -145,6 +146,59 @@ void main() {
           expect(tester.takeException(), isNull);
         });
       }
+
+      testWidgets(
+          'maxLines defaults to null while preview maxLines caps display without truncating semantics',
+          (tester) async {
+        final longItem = List.filled(60, 'checklist').join(' ');
+        final veryLongItem = List.filled(180, 'checklist').join(' ');
+
+        await pumpNarrow(
+          tester,
+          ChecklistRow(text: longItem, done: false, onToggle: () {}),
+          theme: theme,
+        );
+        final defaultWidget = tester.widget<Text>(find.text(longItem));
+        expect(defaultWidget.maxLines, isNull);
+        expect(defaultWidget.overflow, isNull);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(find.text(longItem))
+              .didExceedMaxLines,
+          isFalse,
+        );
+
+        final semHandle = tester.ensureSemantics();
+        Future<double> pumpClamped(String text) async {
+          await pumpNarrow(
+            tester,
+            ChecklistRow(
+              text: text,
+              done: false,
+              maxLines: 2,
+              onToggle: () {},
+            ),
+            theme: theme,
+          );
+          return tester.getSize(find.byType(ChecklistRow)).height;
+        }
+
+        final sixtyHeight = await pumpClamped(longItem);
+        final hundredEightyHeight = await pumpClamped(veryLongItem);
+        expect(hundredEightyHeight, sixtyHeight);
+        final clampedWidget = tester.widget<Text>(find.text(veryLongItem));
+        expect(clampedWidget.maxLines, 2);
+        expect(clampedWidget.overflow, TextOverflow.ellipsis);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(find.text(veryLongItem))
+              .didExceedMaxLines,
+          isTrue,
+        );
+        expect(
+            find.bySemanticsLabel('Complete $veryLongItem'), findsOneWidget);
+        semHandle.dispose();
+      });
     });
 
     group('SettingsRow ($name)', () {
