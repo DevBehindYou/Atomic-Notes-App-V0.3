@@ -13,16 +13,19 @@ FILES = {'lib/api/atomic_notes_api.dart', 'lib/database/logout_plan.dart',
          'test/logout_orchestration_test.dart'}
 FILES |= {'lib/utility/component/atomic_brand.dart', 'lib/page/home_page.dart',
           'lib/page/logout_screen.dart', 'lib/page/splash_screen.dart',
-          'lib/theme/editorial.dart', 'lib/utility/component/logo_container.dart',
-          'test/atomic_brand_test.dart', 'test/r2_logout_causal_test.dart'}
+          'lib/theme/editorial.dart', 'lib/authentication/auth_pages/login_page.dart',
+          'lib/utility/component/atomic_splash_mark.dart',
+          'test/atomic_brand_test.dart', 'test/r2_logout_causal_test.dart',
+          'test/ui/entry_pages_redesign_test.dart'}
 FILES |= {'lib/api/user_sessions.dart', 'lib/page/endpage/user_sessions_page.dart',
           'lib/main.dart', 'lib/page/settings_page.dart', 'test/user_sessions_test.dart',
           'test/user_sessions_wire_integration_test.dart'}
 FILES |= {'lib/page/notes_editor_page.dart', 'lib/utility/component/notes_builder.dart',
           'test/home_page_test.dart', 'test/notes_editor_page_test.dart',
           'test/notes_ui_preview_test.dart'}
-FILES |= {'lib/page/main_page.dart', 'lib/utility/component/cloud_button.dart',
-          'test/cloud_button_test.dart'}
+FILES |= {'lib/page/main_page.dart', 'lib/ui/buttons/atomic_icon_button.dart',
+          'lib/ui/feedback/progress.dart', 'lib/utility/component/energy_popup.dart',
+          'test/main_page_shell_test.dart'}
 FILES |= {'lib/platform/browser_record_boundary.dart',
           'test/browser_record_boundary_test.dart'}
 FILES |= {'lib/platform/browser_owner_fence.dart',
