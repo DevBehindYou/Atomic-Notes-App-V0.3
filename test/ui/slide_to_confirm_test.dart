@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:atomic_notes/theme/atomic_theme.dart';
+import 'package:atomic_notes/ui/motion/atomic_haptics.dart';
 import 'package:atomic_notes/ui/motion/slide_to_confirm.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -406,5 +407,58 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     await tester.pump(SlideToConfirm.armedFor);
+  });
+
+  group('haptics', () {
+    List<Object?> captureVibrate(WidgetTester tester) {
+      final calls = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') calls.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      return calls;
+    }
+
+    testWidgets(
+        'completed drag emits one mediumImpact when enabled and none for short or cancelled drags',
+        (tester) async {
+      final calls = captureVibrate(tester);
+      final confirmed = await _pump(tester);
+
+      await tester.drag(_thumb, const Offset(80, 0));
+      await tester.pumpAndSettle();
+      expect(confirmed, isEmpty);
+      expect(calls, isEmpty);
+
+      final cancelled = await _dragPastThreshold(tester);
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      expect(confirmed, isEmpty);
+      expect(calls, isEmpty);
+
+      final completed = await _dragPastThreshold(tester);
+      await completed.up();
+      await tester.pumpAndSettle();
+      expect(confirmed, ['confirmed']);
+      expect(calls, ['HapticFeedbackType.mediumImpact']);
+    });
+
+    testWidgets('completed drag emits no confirmation haptic when disabled',
+        (tester) async {
+      final prior = AtomicHaptics.enabled;
+      AtomicHaptics.enabled = false;
+      addTearDown(() => AtomicHaptics.enabled = prior);
+      final calls = captureVibrate(tester);
+      final confirmed = await _pump(tester);
+
+      final completed = await _dragPastThreshold(tester);
+      await completed.up();
+      await tester.pumpAndSettle();
+      expect(confirmed, ['confirmed']);
+      expect(calls, isEmpty);
+    });
   });
 }
