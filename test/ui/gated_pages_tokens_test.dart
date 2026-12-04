@@ -14,7 +14,6 @@ import 'package:atomic_notes/recovery/import_preview_view.dart';
 import 'package:atomic_notes/recovery/import_validator.dart';
 import 'package:atomic_notes/recovery/recovery_page.dart';
 import 'package:atomic_notes/recovery/restore_coordinator.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
@@ -36,12 +35,12 @@ Note _note(String c, String title) =>
 /// The fixed legacy colours these pages used to set. None may reach a
 /// page-owned text in either theme.
 const _legacy = <Color>[
-  AppColors.ink,
-  AppColors.onSurface,
-  AppColors.onSurfaceVariant,
-  AppColors.slateData,
-  AppColors.error,
-  AppColors.paper,
+  Color(0xFF15171B), // AppColors.ink
+  Color(0xFF1A1C19), // AppColors.onSurface
+  Color(0xFF45474B), // AppColors.onSurfaceVariant
+  Color(0xFF4A4D55), // AppColors.slateData
+  Color(0xFFBA1A1A), // AppColors.error
+  Color(0xFFF4F5F1), // AppColors.paper
 ];
 
 const _themes = {'light': AtomicColors.light, 'dark': AtomicColors.dark};

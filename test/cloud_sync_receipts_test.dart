@@ -4,7 +4,7 @@ import 'package:atomic_notes/database/sync_report.dart';
 import 'package:atomic_notes/database/sync_status.dart';
 import 'package:atomic_notes/page/endpage/cloud_notes_page.dart';
 import 'package:atomic_notes/state/cloud_notes/cloud_notes_cubit.dart';
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,7 +86,7 @@ Future<void> _mountCloud(WidgetTester tester, _Reports source,
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(source.dispose);
   await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light,
+      theme: AtomicTheme.light,
       builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(textScale)),

@@ -1,6 +1,6 @@
 import 'package:atomic_notes/database/sync_status.dart';
 import 'package:atomic_notes/page/endpage/cloud_notes_page.dart';
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/feedback/atomic_banner.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +23,7 @@ Future<void> _open(WidgetTester tester, FakeNotesSource source) async {
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: CloudNotesPage(source: source)));
+      MaterialApp(theme: AtomicTheme.light, home: CloudNotesPage(source: source)));
   await tester.pumpAndSettle();
 }
 

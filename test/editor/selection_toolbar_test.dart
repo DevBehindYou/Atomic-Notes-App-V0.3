@@ -1,7 +1,7 @@
 import 'package:atomic_notes/editor/rich_selection_toolbar.dart';
 import 'package:atomic_notes/editor/rich_text_controller.dart';
 import 'package:atomic_notes/database/note_document.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
+import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,13 +43,13 @@ void main() {
         final target = tester.getRect(find.byTooltip(label));
         expect(target.width, greaterThanOrEqualTo(48));
         expect(target.height, greaterThanOrEqualTo(48));
-        expect(target.left - bar.left, greaterThanOrEqualTo(AppSpace.sm));
-        expect(bar.right - target.right, greaterThanOrEqualTo(AppSpace.sm));
-        expect(target.top - bar.top, greaterThanOrEqualTo(AppSpace.sm));
-        expect(bar.bottom - target.bottom, greaterThanOrEqualTo(AppSpace.sm));
+        expect(target.left - bar.left, greaterThanOrEqualTo(AtomicSpace.x2));
+        expect(bar.right - target.right, greaterThanOrEqualTo(AtomicSpace.x2));
+        expect(target.top - bar.top, greaterThanOrEqualTo(AtomicSpace.x2));
+        expect(bar.bottom - target.bottom, greaterThanOrEqualTo(AtomicSpace.x2));
         if (previous != null) {
-          expect(
-              target.left - previous.right, greaterThanOrEqualTo(AppSpace.xs));
+          expect(target.left - previous.right,
+              greaterThanOrEqualTo(AtomicSpace.x1));
         }
         previous = target;
       }

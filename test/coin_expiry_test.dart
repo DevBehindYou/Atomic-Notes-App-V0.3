@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:atomic_notes/api/atomic_notes_api.dart';
 import 'package:atomic_notes/database/energy_models.dart';
 import 'package:atomic_notes/page/endpage/energy_page.dart';
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,7 +95,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio); addTearDown(tester.view.resetPhysicalSize);
       final store = FakeEnergyStore(wallet: Wallet.fromMap({'coins': 60, 'coin_details': data}));
       final notes = FakeNotesSource(); addTearDown(store.dispose); addTearDown(notes.dispose);
-      await tester.pumpWidget(MaterialApp(theme: AppTheme.light,
+      await tester.pumpWidget(MaterialApp(theme: AtomicTheme.light,
         builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
         home: EnergyPage(store: store, notes: notes)));
       await tester.pumpAndSettle();

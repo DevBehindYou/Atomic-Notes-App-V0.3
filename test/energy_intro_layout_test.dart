@@ -1,4 +1,4 @@
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/utility/intropages/energy_intro_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +34,7 @@ void main() {
       }
 
       await tester.pumpWidget(MaterialApp(
-          theme: AppTheme.light,
+          theme: AtomicTheme.light,
           builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(textScaler: TextScaler.linear(scenario.scale)),

@@ -11,7 +11,6 @@ import 'dart:typed_data';
 
 import 'package:atomic_notes/database/energy_models.dart';
 import 'package:atomic_notes/database/energy_service.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/theme/atomic_tokens.dart';
@@ -29,11 +28,11 @@ const _themes = {'light': AtomicColors.light, 'dark': AtomicColors.dark};
 
 /// The fixed legacy colours these pages used to set.
 const _legacy = <Color>[
-  AppColors.ink,
-  AppColors.paper,
-  AppColors.signal,
-  AppColors.slateData,
-  AppColors.outlineVariant,
+  Color(0xFF15171B), // AppColors.ink
+  Color(0xFFF4F5F1), // AppColors.paper
+  Color(0xFF3A2FF0), // AppColors.signal
+  Color(0xFF4A4D55), // AppColors.slateData
+  Color(0xFFC6C6CB), // AppColors.outlineVariant
 ];
 
 int _mainStubs = 0;
