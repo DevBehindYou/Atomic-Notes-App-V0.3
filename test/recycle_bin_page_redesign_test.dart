@@ -1201,56 +1201,89 @@ void main() {
       }
     });
 
-    testWidgets(
-        'Space on drag-free button admits one removal, announces progress, and ignores concurrent drag',
-        (tester) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        final source = _mixed()..syncGate = Completer<void>();
-        await _pump(tester, source);
+    for (final (keyName, key) in [
+      ('Enter', LogicalKeyboardKey.enter),
+      ('Space', LogicalKeyboardKey.space),
+    ]) {
+      testWidgets(
+          '$keyName on drag-free button admits one removal, announces progress, '
+          'ignores concurrent input, and keeps delayed completion on its own route',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final source = _mixed()..syncGate = Completer<void>();
+          await _pump(tester, FakeNotesSource());
+          final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+          unawaited(navigator.push<void>(MaterialPageRoute(
+            builder: (_) => RecycleBinPage(source: source, now: () => _now),
+          )));
+          await tester.pumpAndSettle();
 
-        await tester.tap(find.byTooltip('More options'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Empty bin'));
-        await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('More options'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Empty bin'));
+          await tester.pumpAndSettle();
 
-        final button = find.byKey(const ValueKey('drag-free-confirm'));
-        await tester.ensureVisible(button);
-        Focus.of(tester.element(find.text('Delete approved notes permanently')))
-            .requestFocus();
-        await tester.pump();
-        await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        await tester.pump();
+          final button = find.byKey(const ValueKey('drag-free-confirm'));
+          await tester.ensureVisible(button);
+          Focus.of(
+            tester.element(find.text('Delete approved notes permanently')),
+          ).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(key);
+          await tester.pump();
 
-        expect(source.syncCalls, 1);
-        final progress = find.text('Removing notes…');
-        await tester.ensureVisible(progress);
-        await tester.pump();
-        expect(
-            tester.getSemantics(progress).getSemanticsData().flagsCollection.isLiveRegion,
-            isTrue);
-        expect(tester.widget<AtomicButton>(button).busy, isTrue);
-        expect(
-            tester.widget<AtomicButton>(find.widgetWithText(AtomicButton, 'Cancel'))
-                .onPressed,
-            isNull);
+          expect(source.syncCalls, 1);
+          final progress = find.text('Removing notes…');
+          await tester.ensureVisible(progress);
+          await tester.pump();
+          expect(
+              tester
+                  .getSemantics(progress)
+                  .getSemanticsData()
+                  .flagsCollection
+                  .isLiveRegion,
+              isTrue);
+          expect(tester.widget<AtomicButton>(button).busy, isTrue);
+          expect(tester.widget<AtomicButton>(button).onPressed, isNull);
+          expect(
+              tester
+                  .widget<AtomicButton>(
+                      find.widgetWithText(AtomicButton, 'Cancel'))
+                  .onPressed,
+              isNull);
 
-        await tester.drag(
-            find.byKey(SlideToConfirm.thumbKey), const Offset(600, 0),
-            warnIfMissed: false);
-        await tester.pump();
-        expect(source.syncCalls, 1);
+          // Competing keyboard repeat/activation and slider drag do not submit twice.
+          await tester.sendKeyEvent(key);
+          await tester.drag(
+              find.byKey(SlideToConfirm.thumbKey), const Offset(600, 0),
+              warnIfMissed: false);
+          await tester.pump();
+          expect(source.syncCalls, 1);
 
-        source.syncGate!.complete();
-        await tester.pumpAndSettle();
-        expect(find.byType(AtomicDialog<void>), findsNothing);
-        expect(source.binNotes, isEmpty);
-        expect(find.text('Recycle Bin emptied'), findsOneWidget);
-        await _settleSnackBar(tester);
-      } finally {
-        semantics.dispose();
-      }
-    });
+          // Cover the in-flight confirmation dialog with another route and verify
+          // delayed completion removes only its own route.
+          unawaited(navigator.push<void>(MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('Covering route')),
+          )));
+          await tester.pumpAndSettle();
+          expect(find.text('Covering route'), findsOneWidget);
+
+          source.syncGate!.complete();
+          await tester.pumpAndSettle();
+          expect(find.text('Covering route'), findsOneWidget);
+          expect(source.binNotes, isEmpty);
+
+          navigator.pop();
+          await tester.pumpAndSettle();
+          expect(find.byType(AtomicDialog<void>), findsNothing);
+          expect(find.byType(EmptyState), findsOneWidget);
+          await _settleSnackBar(tester);
+        } finally {
+          semantics.dispose();
+        }
+      });
+    }
 
     for (final (name, theme, c) in [
       ('light', AtomicTheme.light, AtomicColors.light),

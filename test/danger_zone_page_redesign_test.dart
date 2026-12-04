@@ -268,6 +268,46 @@ void main() {
     expect(find.text(_cloudSuccess), findsOneWidget);
   });
 
+  testWidgets(
+      'review removal and accessible local confirmation admit one request despite concurrent drag',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final source = _Source(notes: [syncedNote('device')])
+        ..localGate = Completer<int>();
+      await _open(tester, source, _local);
+
+      expect(_dialogText(_local), findsNothing);
+      tester.semantics.tap(find.semantics.byLabel(_review));
+      await tester.pumpAndSettle();
+      expect(source.localCalls, 0);
+
+      final confirm = _dialogText(_local);
+      await tester.ensureVisible(confirm);
+      await tester.pumpAndSettle();
+      tester.semantics.tap(find.semantics.byLabel(_local));
+      await tester.pump();
+      await tester.drag(
+          find.byKey(SlideToConfirm.thumbKey), const Offset(600, 0),
+          warnIfMissed: false);
+      await tester.pump();
+
+      expect(source.localCalls, 1);
+      expect(source.cloudCalls, 0);
+      expect(
+          tester
+              .widget<AtomicButton>(find.widgetWithText(AtomicButton, 'Cancel'))
+              .onPressed,
+          isNull);
+
+      source.localGate!.complete(1);
+      await tester.pumpAndSettle();
+      expect(find.text(_localSuccess), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('an account change invalidates a previously opened local slide',
       (tester) async {
     final source = _Source();
