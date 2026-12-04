@@ -260,6 +260,43 @@ void main() {
               .value,
           closeTo(35 / 120, 1e-9));
     });
+
+    testWidgets('bar reports accessible level and clamps boundary balances',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final store = _store(energy: 0);
+        await _pump(tester, store);
+
+        for (final (energy, fraction) in [
+          (0, 0.0),
+          (120, 1.0),
+          (150, 1.0),
+        ]) {
+          store.change(() => store.wallet = _wallet(energy: energy));
+          await tester.pumpAndSettle();
+
+          final barFinder = find.byKey(const ValueKey('energy-bar'));
+          final bar = tester.widget<ProgressBar>(barFinder);
+          expect(bar.value, closeTo(fraction, 1e-9), reason: 'energy=$energy');
+          expect(bar.onAccent, isTrue);
+          expect(bar.semanticsLabel, 'Energy level');
+          expect(bar.semanticsValue, '$energy of 120');
+          expect(
+            tester.getSemantics(barFinder),
+            isSemantics(label: 'Energy level', value: '$energy of 120'),
+          );
+          expect(
+            tester
+                .widget<Odometer>(find.byKey(const ValueKey('energy-balance')))
+                .text,
+            '$energy',
+          );
+        }
+      } finally {
+        semantics.dispose();
+      }
+    });
   });
 
   group('coins card', () {
