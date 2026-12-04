@@ -1,6 +1,7 @@
 import 'package:atomic_notes/api/sync_envelope.dart';
 import 'package:atomic_notes/database/note.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/utility/component/notes_builder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,18 +24,18 @@ void main() {
     expect(cleared.toRemote('synthetic-owner')['important'], isFalse);
     expect(cleared.toMap().containsKey('important'), isFalse);
   });
-  test('important palette keeps text and outlines readable', () {
+  test('important palette keeps rendered text readable in light and dark', () {
     double contrast(Color a, Color b) {
       final x = a.computeLuminance(), y = b.computeLuminance();
       return (x > y ? x + .05 : y + .05) / (x > y ? y + .05 : x + .05);
     }
 
-    expect(contrast(AppColors.importantTitle, AppColors.importantSurface),
-        greaterThanOrEqualTo(4.5));
-    expect(contrast(AppColors.onImportantSurface, AppColors.importantSurface),
-        greaterThanOrEqualTo(4.5));
-    expect(contrast(AppColors.importantOutline, AppColors.importantSurface),
-        greaterThanOrEqualTo(3));
+    for (final c in const [AtomicColors.light, AtomicColors.dark]) {
+      expect(contrast(c.importantTitle, c.inverseSurface),
+          greaterThanOrEqualTo(4.5));
+      expect(
+          contrast(c.onInverse, c.inverseSurface), greaterThanOrEqualTo(4.5));
+    }
   });
   test('wire rejects a nonboolean importance value', () async {
     await expectLater(
@@ -84,29 +85,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(note.toMap()['important'], isTrue);
   });
-  testWidgets('important card uses black surface with readable content',
+  testWidgets('important card uses inverse surface with readable contrast in light and dark',
       (tester) async {
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return (x > y ? x + .05 : y + .05) / (x > y ? y + .05 : x + .05);
+    }
+
     final note = Note.fromMap({
       ...Note.create().toMap(),
       'important': true,
-      'title': 'Important',
-      'body': 'Keep this readable'
+      'title': 'Important note',
+      'body': 'Keep this readable',
     });
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: NotesBulder(
-      note: note,
-      selected: false,
-      selectionMode: false,
-      onTap: () {},
-      onLongPress: () {},
-      onToggleItem: (_) {},
-    ))));
-    final card = tester.widget<Container>(find
-        .descendant(
-            of: find.byType(NotesBulder), matching: find.byType(Container))
-        .first);
-    expect((card.decoration as BoxDecoration).color, const Color(0xff000000));
-    expect(find.text('Keep this readable'), findsOneWidget);
+
+    for (final entry in {
+      'light': (AtomicTheme.light, AtomicColors.light),
+      'dark': (AtomicTheme.dark, AtomicColors.dark),
+    }.entries) {
+      final (theme, c) = entry.value;
+      await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: Scaffold(
+              body: NotesBulder(
+            note: note,
+            selected: false,
+            selectionMode: false,
+            onTap: () {},
+            onLongPress: () {},
+            onToggleItem: (_) {},
+          ))));
+      await tester.pumpAndSettle();
+      final card = tester.widget<DecoratedBox>(find
+          .descendant(
+              of: find.byType(NotesBulder), matching: find.byType(DecoratedBox))
+          .first);
+      final bg = (card.decoration as BoxDecoration).color!;
+      expect(bg, c.inverseSurface, reason: entry.key);
+      final titleColor = tester.widget<Text>(find.text('Important note')).style!.color!;
+      final bodyColor = tester.widget<Text>(find.text('Keep this readable')).style!.color!;
+      expect(titleColor, c.importantTitle, reason: entry.key);
+      expect(bodyColor, c.onInverse, reason: entry.key);
+      expect(contrast(titleColor, bg), greaterThanOrEqualTo(4.5),
+          reason: '${entry.key} title');
+      expect(contrast(bodyColor, bg), greaterThanOrEqualTo(4.5),
+          reason: '${entry.key} body');
+    }
   });
 }

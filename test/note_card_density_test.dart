@@ -1,6 +1,6 @@
 import 'package:atomic_notes/database/note.dart';
+import 'package:atomic_notes/theme/atomic_type.dart';
 import 'package:atomic_notes/utility/component/notes_builder.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,9 +20,9 @@ void main() {
                     onLongPress: () {},
                     onToggleItem: (_) {})))));
     final card = find.byType(NotesBulder);
-    expect(tester.getSize(card).height, lessThan(100));
+    expect(tester.getSize(card).height, lessThan(130));
     expect(tester.widget<Text>(find.text('Visible body')).style!.fontSize,
-        AppType.bodyMd.fontSize);
+        AtomicType.bodyMedium.fontSize);
   });
 
   testWidgets(

@@ -21,6 +21,7 @@ class ChecklistRow extends StatelessWidget {
     required this.onToggle,
     this.tone = CheckboxTone.standard,
     this.semanticsLabel,
+    this.maxLines,
     this.onRemove,
     this.removeTooltip,
   });
@@ -34,6 +35,10 @@ class ChecklistRow extends StatelessWidget {
 
   /// Defaults to "Complete {text}".
   final String? semanticsLabel;
+
+  /// Optional line clamp for compact previews; null keeps full wrapping for
+  /// editors and unconstrained callers while semantics still expose [text].
+  final int? maxLines;
   final VoidCallback? onRemove;
 
   /// For example "Remove item 2" (the editor's existing string).
@@ -65,6 +70,8 @@ class ChecklistRow extends StatelessWidget {
     final onRemove = this.onRemove;
     final label = Text(
       text,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
       style: AtomicType.bodyMedium.copyWith(
         color: done ? doneColor : textColor,
         decoration: done ? TextDecoration.lineThrough : null,

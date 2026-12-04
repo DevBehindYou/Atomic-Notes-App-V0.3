@@ -2,6 +2,7 @@ import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/note_document.dart';
 import 'package:atomic_notes/page/home_page.dart';
 import 'package:atomic_notes/state/notes/notes_bloc.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/utility/component/notes_builder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -48,16 +49,22 @@ void main() {
         findsNothing);
     expect(find.text('Keep the body preview'), findsOneWidget);
     expect(find.text('Ship the release'), findsOneWidget);
-    expect(find.descendant(of: card, matching: find.byIcon(Icons.push_pin)),
+    expect(
+        find.descendant(
+            of: card, matching: find.byIcon(AtomicIcons.pinFilled)),
         findsOneWidget);
     expect(
-        find.descendant(of: card, matching: find.byIcon(Icons.label_important)),
+        find.descendant(
+            of: card, matching: find.byIcon(AtomicIcons.starFilled)),
+        findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Important')),
         findsOneWidget);
 
     bloc.add(const NotesQueryChanged('mIlEsToNe'));
     await tester.pump();
     await tester.pump();
     expect(bloc.state.notes.map((note) => note.id), ['tagged-card']);
+    expect(find.text('Unrelated'), findsNothing);
     expect(find.text('UNRELATED'), findsNothing);
     expect(card, findsOneWidget);
     expect(
@@ -74,7 +81,7 @@ void main() {
     expect(reopened.lines[1].done, isTrue);
     expect(saved.pinned, isTrue);
     expect(saved.important, isTrue);
-    expect(find.text('1 / 1 DONE'), findsOneWidget);
+    expect(find.text('1/1'), findsOneWidget);
     expect(
         find.descendant(of: card, matching: find.textContaining('#Milestone')),
         findsNothing);
