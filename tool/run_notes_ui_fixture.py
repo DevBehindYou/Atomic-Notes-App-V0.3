@@ -9,7 +9,7 @@ import tempfile
 
 FILES = {'home': 'test/home_page_test.dart', 'editor': 'test/notes_editor_page_test.dart',
          'previews': 'test/notes_ui_preview_test.dart',
-         'cloud': 'test/cloud_button_test.dart'}
+         'cloud': 'test/main_page_shell_test.dart'}
 FAILURE_CASES = {
     'four-second welcome collapses without removing controls': 'welcome_collapse',
     'background pause and resume reset date and welcome interval': 'welcome_resume',
@@ -20,10 +20,12 @@ FAILURE_CASES = {
     'selection and responsive layout do not restart a collapsed welcome': 'welcome_selection',
     'on a short screen the header scrolls away with the notes': 'home_short_screen',
     'narrow large-text layout keeps search and cards usable': 'home_large_text',
-    'cloud is purple when idle and black with a rotating busy ring': 'cloud_rotation',
+    'with full motion the ring still spins': 'cloud_rotation',
     'foreground pause stops the ring and resume restarts it': 'cloud_resume',
     'receive-only source sync animates and returns to idle': 'cloud_receive',
     'manual connectivity check is busy without claiming an upload': 'cloud_connectivity',
+    'pointer and accessibility long-press open Energy popup while idle and busy': 'cloud_energy_popup',
+    'ticker mute stops the busy ring while keeping Energy popup': 'cloud_ticker_mute',
 }
 
 
