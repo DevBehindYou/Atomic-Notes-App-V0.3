@@ -316,6 +316,8 @@ void main() {
         await _pump(tester, LoginPage(signIn: signIn.call, guestEntry: true),
             theme: theme, width: 320, height: 640, textScale: 2);
         expect(tester.takeException(), isNull);
+        _fits(tester, find.byType(AtomicBrandMark), 320);
+        _fits(tester, find.text(LoginPage.title), 320);
         for (final target in [_google, _guest, _terms]) {
           await tester.ensureVisible(target);
           await tester.pump();
@@ -376,6 +378,7 @@ void main() {
         await _pump(tester, const SplashView(),
             theme: theme, width: 320, height: 640, textScale: 2);
         expect(tester.takeException(), isNull);
+        _fits(tester, find.byType(AtomicSplashMark), 320);
         _fits(tester, status, 320);
       });
     }
