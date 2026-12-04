@@ -69,6 +69,51 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets('obscureText disables autocorrect and suggestions',
+          (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpThemed(
+          tester,
+          AtomicTextField(
+            label: 'Backup password',
+            controller: controller,
+            obscureText: true,
+          ),
+          theme: theme,
+        );
+        final field = tester.widget<TextField>(find.byType(TextField));
+        final editable =
+            tester.widget<EditableText>(find.byType(EditableText));
+        expect(field.obscureText, isTrue);
+        expect(field.maxLines, 1);
+        expect(field.autocorrect, isFalse);
+        expect(field.enableSuggestions, isFalse);
+        expect(editable.obscureText, isTrue);
+        expect(editable.autocorrect, isFalse);
+        expect(editable.enableSuggestions, isFalse);
+      });
+
+      testWidgets('clear text preserves autocorrect and suggestions defaults',
+          (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpThemed(
+          tester,
+          AtomicTextField(label: 'Display name', controller: controller),
+          theme: theme,
+        );
+        final field = tester.widget<TextField>(find.byType(TextField));
+        final editable =
+            tester.widget<EditableText>(find.byType(EditableText));
+        expect(field.obscureText, isFalse);
+        expect(field.autocorrect, isTrue);
+        expect(field.enableSuggestions, isTrue);
+        expect(editable.obscureText, isFalse);
+        expect(editable.autocorrect, isTrue);
+        expect(editable.enableSuggestions, isTrue);
+      });
     });
 
     group('SearchField ($name)', () {

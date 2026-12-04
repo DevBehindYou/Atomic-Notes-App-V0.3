@@ -187,6 +187,33 @@ void main() {
     expect(find.byKey(const ValueKey('recovery-open')), findsNothing);
   });
 
+  testWidgets(
+      'raw gated password field masks input without autocorrect or suggestions',
+      (tester) async {
+    expect(RecoveryFeature.enabled, isFalse);
+    await _open(tester, _Ports(), enabled: true);
+    final finder = find.byKey(const ValueKey('recovery-password'));
+    final field = tester.widget<TextField>(finder);
+    final editable = tester.widget<EditableText>(
+        find.descendant(of: finder, matching: find.byType(EditableText)));
+    expect(field.obscureText, isTrue);
+    expect(field.autocorrect, isFalse);
+    expect(field.enableSuggestions, isFalse);
+    expect([
+      editable.obscureText,
+      editable.autocorrect,
+      editable.enableSuggestions,
+    ], [
+      true,
+      false,
+      false,
+    ]);
+
+    await tester.enterText(finder, 'synthetic-passphrase');
+    expect(field.controller!.text, 'synthetic-passphrase');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('saved locally, cloud and backup are separate facts',
       (tester) async {
     await _open(tester, _Ports());
