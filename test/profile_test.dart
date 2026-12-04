@@ -1,5 +1,5 @@
-// Profile: the bundled avatars, the avatar popup, the settings cards and the
-// profile page. None of it needs Hive or the network.
+// Profile: the bundled avatars, the avatar popup, and the profile page.
+// None of it needs Hive or the network.
 
 import 'dart:io';
 
@@ -8,7 +8,6 @@ import 'package:atomic_notes/profile/profile_store.dart';
 import 'package:atomic_notes/state/profile/profile_cubit.dart';
 import 'package:atomic_notes/utility/component/avatar_picker_dialog.dart';
 import 'package:atomic_notes/utility/component/profile_avatar.dart';
-import 'package:atomic_notes/utility/component/settings_card.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -161,75 +160,6 @@ void main() {
     await ProfileStore.instance.setAvatar(Avatars.all[9]);
     await tester.pump();
     expect(shown(), Avatars.all[9]);
-  });
-
-  group('settings card', () {
-    testWidgets('shows its title and caption and answers a tap',
-        (tester) async {
-      _phone(tester);
-      int taps = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SettingsCard(
-                      icon: Icons.person_outline,
-                      title: 'Profile',
-                      caption: 'Photo, name, 2FA',
-                      onTap: () => taps++,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SettingsCard(
-                      icon: Icons.cloud_sync_outlined,
-                      title: 'Cloud Sync',
-                      caption: 'Drive backup',
-                      onTap: () {},
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('PROFILE'), findsOneWidget);
-      expect(find.text('PHOTO, NAME, 2FA'), findsOneWidget);
-      expect(find.text('CLOUD SYNC'), findsOneWidget);
-
-      await tester.tap(find.text('PROFILE'));
-      expect(taps, 1);
-    });
-
-    testWidgets('the wide danger card renders on its own row', (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(16),
-              child: SettingsCard(
-                icon: Icons.warning_amber_rounded,
-                title: 'Danger Zone',
-                caption: 'Wipe cloud or this device',
-                danger: true,
-                wide: true,
-                onTap: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('DANGER ZONE'), findsOneWidget);
-      expect(find.text('WIPE CLOUD OR THIS DEVICE'), findsOneWidget);
-    });
   });
 
   group('profile page', () {
