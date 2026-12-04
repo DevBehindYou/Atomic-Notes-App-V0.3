@@ -4,6 +4,8 @@
 
 *Version under test: `1.14.0+5`. Date: 2026-08-23.*
 
+> **Historical baseline note (2026-12-04):** This document preserves the `1.14.0+5` (2026-08-23) static security and audit snapshot verbatim. Items below that reflect older dependencies or CI workflows (including `supabase_flutter`, `google_nav_bar`, `smooth_page_indicator`, `cupertino_icons`, `provider`, and legacy `build.yml` commands) have been superseded; see `pubspec.yaml`, `pubspec.lock`, `test/`, and `.github/workflows/` for current runtime dependencies, SDK/tooling, and automated test verification.
+
 ## Summary
 
 | Severity | Found | Fixed | Remaining |
