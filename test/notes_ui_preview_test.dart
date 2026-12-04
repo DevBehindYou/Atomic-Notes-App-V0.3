@@ -3,12 +3,17 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:atomic_notes/database/note.dart';
+import 'package:atomic_notes/database/notification_models.dart';
+import 'package:atomic_notes/database/notifications_source.dart';
 import 'package:atomic_notes/page/home_page.dart';
+import 'package:atomic_notes/page/main_page.dart';
 import 'package:atomic_notes/page/notes_editor_page.dart';
+import 'package:atomic_notes/profile/profile_source.dart';
+import 'package:atomic_notes/profile/profile_store.dart';
 import 'package:atomic_notes/state/notes/notes_bloc.dart';
-import 'package:atomic_notes/theme/app_theme.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
-import 'package:atomic_notes/utility/component/cloud_button.dart';
+import 'package:atomic_notes/state/notifications/notifications_cubit.dart';
+import 'package:atomic_notes/state/profile/profile_cubit.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +22,35 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_notes_source.dart';
 
+class _PreviewNotifications extends ChangeNotifier
+    implements NotificationsSource {
+  @override
+  List<AppNotification> get items => const [];
+  @override
+  bool get loading => false;
+  @override
+  String? get error => null;
+  @override
+  Future<void> refresh() async {}
+  @override
+  Future<void> markRead(String id) async {}
+  @override
+  Future<void> markAllRead() async {}
+  @override
+  Future<void> dismiss(String id) async {}
+}
+
+class _PreviewProfile extends ChangeNotifier implements ProfileSource {
+  @override
+  String get avatarAsset => Avatars.defaultAsset;
+  @override
+  bool get publicProfile => true;
+  @override
+  Future<void> setAvatar(String? asset) async {}
+  @override
+  Future<void> setPublicProfile(bool value) async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -24,10 +58,10 @@ void main() {
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
-    for (final family in ['BebasNeue', 'HankenGrotesk', 'JetBrainsMono']) {
+    for (final family in ['Figtree', 'JetBrainsMono', 'AtomicIcons']) {
       await (FontLoader(
         family,
-      )..addFont(rootBundle.load('assets/fonts/$family-Regular.ttf')))
+      )..addFont(rootBundle.load('assets/fonts/$family${family == 'AtomicIcons' ? '.ttf' : '-Regular.ttf'}')))
           .load();
     }
   });
@@ -84,6 +118,10 @@ void main() {
           ),
         ],
       );
+      final notificationsSource = _PreviewNotifications();
+      final notifications = NotificationsCubit(source: notificationsSource);
+      final profileSource = _PreviewProfile();
+      final profile = ProfileCubit(store: profileSource);
       final bloc = NotesBloc(
         source: source,
         isSyncEnabled: () => true,
@@ -92,6 +130,10 @@ void main() {
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await bloc.close();
+        await notifications.close();
+        await profile.close();
+        notificationsSource.dispose();
+        profileSource.dispose();
         source.dispose();
       });
       final homeScene = scene.startsWith('home') || scene == 'cloud-busy';
@@ -99,34 +141,29 @@ void main() {
             value: bloc,
             child: HomePage(now: () => DateTime(2026, 10, 14, 20)),
           );
+      Widget cloudBusyHome() => MultiBlocProvider(
+            providers: [
+              BlocProvider<NotesBloc>.value(value: bloc),
+              BlocProvider<NotificationsCubit>.value(value: notifications),
+              BlocProvider<ProfileCubit>.value(value: profile),
+            ],
+            child: MainPage(
+              refreshHandle: () async {},
+              energyIntroSeen: () => true,
+            ),
+          );
+      if (scene == 'cloud-busy') {
+        source.changeBehindTheScenes(() => source.isSyncing = true);
+      }
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.light,
+          theme: AtomicTheme.light,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: RepaintBoundary(key: key, child: child!),
           ),
           home: homeScene
-              ? (scene == 'cloud-busy'
-                  ? Scaffold(
-                      backgroundColor: AppColors.paper,
-                      appBar: AppBar(
-                        backgroundColor: AppColors.paper,
-                        title: const Text('Atomic Notes'),
-                        actions: [
-                          CloudButton(
-                            ico: 'assets/sync.svg',
-                            action: () {},
-                            onLongPress: () {},
-                            clr: 0,
-                            isLoading: true,
-                          ),
-                          const SizedBox(width: AppSpace.md),
-                        ],
-                      ),
-                      body: notesHome(),
-                    )
-                  : notesHome())
+              ? (scene == 'cloud-busy' ? cloudBusyHome() : notesHome())
               : NotesCreaterPage(note: scene == 'text' ? featured : checklist),
         ),
       );
@@ -160,11 +197,11 @@ void main() {
         );
       }
       if (scene == 'cloud-busy') {
-        expect(find.byKey(const ValueKey('cloud-sync-ring')), findsOneWidget);
-        expect(
-          tester.getSize(find.byKey(const ValueKey('cloud-button-surface'))),
-          const Size(46, 38),
-        );
+        expect(find.byKey(const ValueKey('home-sync-ring')), findsOneWidget);
+        final target =
+            tester.getSize(find.bySemanticsLabel('Sync now, syncing'));
+        expect(target.width, greaterThanOrEqualTo(48));
+        expect(target.height, greaterThanOrEqualTo(48));
       }
       expect(tester.takeException(), isNull);
       if (Platform.environment['ATOMIC_UI_CAPTURE'] == 'true') {

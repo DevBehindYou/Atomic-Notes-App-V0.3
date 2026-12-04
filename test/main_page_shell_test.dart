@@ -28,6 +28,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_notes_source.dart';
 
+void _syncStage(String value) {
+  // Fixed public fixture markers only; no credentials or widget text.
+  // ignore: avoid_print
+  print('atomic_ui_stage:cloud_connectivity:$value');
+}
+
 AppNotification _n(String id, {bool read = false}) => AppNotification(
       id: id,
       type: 'general',
@@ -117,6 +123,8 @@ Future<_Shell> _pump(
   List<String> pendingIds = const [],
   bool disableAnimations = false,
   bool accessibleNavigation = false,
+  bool tickerEnabled = true,
+  Future<bool> Function()? isOnline,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -138,7 +146,7 @@ Future<_Shell> _pump(
   final bloc = NotesBloc(
     source: notes,
     isSyncEnabled: () => true,
-    isOnline: () async => true,
+    isOnline: isOnline ?? () async => true,
   );
   final feed = _Feed([for (var i = 0; i < unread; i++) _n('n$i')]);
   final notifications = NotificationsCubit(source: feed);
@@ -167,13 +175,16 @@ Future<_Shell> _pump(
       child: MaterialApp(
         theme: theme ?? AtomicTheme.light,
         navigatorObservers: [routes],
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(textScale),
-            disableAnimations: disableAnimations,
-            accessibleNavigation: accessibleNavigation,
+        builder: (context, child) => TickerMode(
+          enabled: tickerEnabled,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+              disableAnimations: disableAnimations,
+              accessibleNavigation: accessibleNavigation,
+            ),
+            child: child!,
           ),
-          child: child!,
         ),
         routes: {
           '/': (_) => MainPage(
@@ -645,6 +656,185 @@ void main() {
       await tester.pump();
       final ring = find.byKey(const ValueKey('home-sync-ring'));
       expect(tester.widget<ProgressRing>(ring).value, isNull);
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('CloudButton parity on active Home sync control', () {
+    CustomPainter syncRingPainter(WidgetTester tester) => tester
+        .widget<CustomPaint>(find.descendant(
+          of: find.byKey(const ValueKey('home-sync-ring')),
+          matching: find.byType(CustomPaint),
+        ))
+        .painter!;
+
+    testWidgets(
+        'pointer and accessibility long-press open Energy popup while idle and busy',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final shell = await _pump(tester);
+        // Idle: pointer long-press opens popup.
+        await tester.longPress(find.byTooltip('Sync now'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
+        await tester.tap(find.text('Dismiss'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byKey(const ValueKey('energy-popup')), findsNothing);
+
+        // Idle: semantics long-press opens popup.
+        tester.semantics.longPress(find.semantics.byLabel('Sync now'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
+        await tester.tap(find.text('Dismiss'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byKey(const ValueKey('energy-popup')), findsNothing);
+
+        // Busy: tap disabled, long-press still enabled for pointer and semantics.
+        final gate = Completer<void>();
+        shell.notes.syncGate = gate;
+        await tester.tap(find.byTooltip('Sync now'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(const ValueKey('home-sync-ring')), findsOneWidget);
+        final busyData = tester
+            .getSemantics(_semantics('Sync now, syncing'))
+            .getSemanticsData();
+        expect(busyData.flagsCollection.isButton, isTrue);
+        expect(busyData.hasAction(SemanticsAction.tap), isFalse);
+        expect(busyData.hasAction(SemanticsAction.longPress), isTrue);
+
+        await tester.longPress(find.byTooltip('Sync now'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
+        await tester.tap(find.text('Dismiss'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        tester.semantics
+            .longPress(find.semantics.byLabel('Sync now, syncing'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
+        await tester.tap(find.text('Dismiss'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        gate.complete();
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 5));
+        expect(shell.notes.syncCalls, 1);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('receive-only source sync animates and returns to idle',
+        (tester) async {
+      final shell = await _pump(tester);
+      shell.notes.changeBehindTheScenes(() => shell.notes.isSyncing = true);
+      await tester.pump();
+      await tester.pump();
+      expect(shell.bloc.state.pending, 0);
+      expect(find.byKey(const ValueKey('home-sync-ring')), findsOneWidget);
+
+      shell.notes.changeBehindTheScenes(() => shell.notes.isSyncing = false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('home-sync-ring')), findsNothing);
+      expect(shell.notes.syncCalls, 0);
+    });
+
+    testWidgets('manual connectivity check is busy without claiming an upload',
+        (tester) async {
+      final connectivity = Completer<bool>();
+      final shell =
+          await _pump(tester, isOnline: () => connectivity.future);
+      addTearDown(() {
+        if (!connectivity.isCompleted) connectivity.complete(false);
+      });
+
+      await tester.tap(find.byTooltip('Sync now'));
+      await tester.pump();
+      await tester.pump();
+      _syncStage('busy');
+      expect(find.byKey(const ValueKey('home-sync-ring')), findsOneWidget);
+      final node = tester.getSemantics(_semantics('Sync now, syncing'));
+      _syncStage('semantics');
+      expect(node.getSemanticsData().label, 'Sync now, syncing');
+      expect(shell.notes.syncCalls, 0);
+
+      connectivity.complete(false);
+      await tester.pump();
+      await tester.pump();
+      _syncStage('idle');
+      expect(find.byKey(const ValueKey('home-sync-ring')), findsNothing);
+      expect(shell.bloc.state.notice!.text, 'No Internet Connection!');
+      _syncStage('clean');
+      expect(shell.notes.syncCalls, 0);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('ticker mute stops the busy ring while keeping Energy popup',
+        (tester) async {
+      final shell = await _pump(tester, tickerEnabled: false);
+      final gate = Completer<void>();
+      shell.notes.syncGate = gate;
+      await tester.tap(find.byTooltip('Sync now'));
+      await tester.pump();
+      await tester.pump();
+      final initial = syncRingPainter(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(syncRingPainter(tester).shouldRepaint(initial), isFalse);
+
+      await tester.longPress(find.byTooltip('Sync now'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
+      await tester.tap(find.text('Dismiss'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('foreground pause stops the ring and resume restarts it',
+        (tester) async {
+      final shell = await _pump(tester);
+      final gate = Completer<void>();
+      shell.notes.syncGate = gate;
+      await tester.tap(find.byTooltip('Sync now'));
+      await tester.pump();
+      await tester.pump();
+
+      final active = syncRingPainter(tester);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(syncRingPainter(tester).shouldRepaint(active), isTrue);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      final paused = syncRingPainter(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(syncRingPainter(tester).shouldRepaint(paused), isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      final resumed = syncRingPainter(tester);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(syncRingPainter(tester).shouldRepaint(resumed), isTrue);
+
       gate.complete();
       await tester.pump();
       await tester.pump();
