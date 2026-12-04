@@ -2,7 +2,6 @@ import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
-import 'package:atomic_notes/theme/editorial.dart';
 import 'package:flutter/material.dart';
 
 /// Deliberately unavailable browser entry point, not a WebApp beta.
@@ -39,7 +38,11 @@ class BrowserPreviewGate extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AtomicSpace.x2),
-                      HairRule(color: c.textPrimary),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 1,
+                        child: ColoredBox(color: c.textPrimary),
+                      ),
                       const SizedBox(height: AtomicSpace.x6),
                       Text(
                         'WEBAPP IN DEVELOPMENT',
