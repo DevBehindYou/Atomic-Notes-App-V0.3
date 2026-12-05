@@ -4,7 +4,7 @@ import 'package:atomic_notes/database/sync_report.dart';
 import 'package:atomic_notes/database/sync_status.dart';
 import 'package:atomic_notes/page/endpage/cloud_notes_page.dart';
 import 'package:atomic_notes/state/cloud_notes/cloud_notes_cubit.dart';
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -62,7 +62,7 @@ Future<void> _mount(WidgetTester tester, _Counts source) async {
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(source.dispose);
   await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: CloudNotesPage(source: source)));
+      MaterialApp(theme: AtomicTheme.light, home: CloudNotesPage(source: source)));
 }
 
 void main() {

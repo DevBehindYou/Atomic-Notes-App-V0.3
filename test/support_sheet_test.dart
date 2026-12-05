@@ -1,5 +1,5 @@
 import 'package:atomic_notes/page/endpage/energy_page.dart';
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,7 +25,7 @@ void main() {
       addTearDown(store.dispose);
       addTearDown(notes.dispose);
       await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light,
+        theme: AtomicTheme.light,
         builder: (context, child) => ValueListenableBuilder<double>(
           valueListenable: scale,
           builder: (context, value, _) => MediaQuery(

@@ -1,4 +1,4 @@
-import 'package:atomic_notes/theme/app_theme.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/utility/intropages/energy_intro_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +10,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-        MaterialApp(theme: AppTheme.light, home: const EnergyIntroScreen()));
+        MaterialApp(theme: AtomicTheme.light, home: const EnergyIntroScreen()));
     for (var i = 0; i < 3; i++) {
       await tester.tap(find.byTooltip('Next'));
       await tester.pump();
