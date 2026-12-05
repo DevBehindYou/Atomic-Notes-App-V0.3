@@ -685,7 +685,7 @@ class _TwoFactorPageState extends State<TwoFactorPage> {
                               .copyWith(color: c.textSecondary)),
                     ),
                     Text(
-                      left == null ? 'â€“' : '$left',
+                      left == null ? '–' : '$left',
                       key: const ValueKey('tf-setup-codes-left'),
                       style:
                           AtomicType.titleLarge.copyWith(color: c.textPrimary),
