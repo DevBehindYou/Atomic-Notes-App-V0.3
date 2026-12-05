@@ -13,7 +13,7 @@ FILES = {'lib/api/atomic_notes_api.dart', 'lib/database/logout_plan.dart',
          'test/logout_orchestration_test.dart'}
 FILES |= {'lib/utility/component/atomic_brand.dart', 'lib/page/home_page.dart',
           'lib/page/logout_screen.dart', 'lib/page/splash_screen.dart',
-          'lib/theme/editorial.dart', 'lib/authentication/auth_pages/login_page.dart',
+          'lib/authentication/auth_pages/login_page.dart',
           'lib/utility/component/atomic_splash_mark.dart',
           'test/atomic_brand_test.dart', 'test/r2_logout_causal_test.dart',
           'test/ui/entry_pages_redesign_test.dart'}
