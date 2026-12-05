@@ -1,4 +1,5 @@
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,9 +26,11 @@ void main() {
         'textPrimary on surface': (c.textPrimary, c.surface),
         'textPrimary on surfaceInset': (c.textPrimary, c.surfaceInset),
         'textPrimary on surfaceRaised': (c.textPrimary, c.surfaceRaised),
+        'textPrimary on badge': (c.textPrimary, c.badge),
         'textSecondary on canvas': (c.textSecondary, c.canvas),
         'textSecondary on surface': (c.textSecondary, c.surface),
         'textSecondary on surfaceInset': (c.textSecondary, c.surfaceInset),
+        'textSecondary on surfaceRaised': (c.textSecondary, c.surfaceRaised),
         'onAccent on accent': (c.onAccent, c.accent),
         'onDanger on danger': (c.onDanger, c.danger),
         'onInfo on info': (c.onInfo, c.info),
@@ -35,10 +38,13 @@ void main() {
         'importantTitle on inverseSurface': (c.importantTitle, c.inverseSurface),
         'accentText on canvas': (c.accentText, c.canvas),
         'accentText on surface': (c.accentText, c.surface),
+        'accentText on surfaceRaised': (c.accentText, c.surfaceRaised),
         'dangerText on canvas': (c.dangerText, c.canvas),
         'dangerText on surface': (c.dangerText, c.surface),
+        'dangerText on surfaceRaised': (c.dangerText, c.surfaceRaised),
         'infoText on canvas': (c.infoText, c.canvas),
         'infoText on surface': (c.infoText, c.surface),
+        'infoText on surfaceRaised': (c.infoText, c.surfaceRaised),
       };
       for (final pair in textPairs.entries) {
         test('${pair.key} is at least 4.5:1', () {
@@ -70,6 +76,24 @@ void main() {
 
       test('the mascot stage is the light grey disc in both themes', () {
         expect(c.mascotStage, AtomicPalette.gray200);
+      });
+
+      test('snack bar alert icon has at least 3:1 contrast on inverseSurface',
+          () {
+        expect(
+          contrast(AtomicSnackBar.errorColor(c), c.inverseSurface),
+          greaterThanOrEqualTo(3.0),
+        );
+      });
+
+      test('scrim is non-transparent and floatingShadow is tonal in dark only',
+          () {
+        expect(c.scrim.a, greaterThan(0));
+        if (c.isDark) {
+          expect(c.floatingShadow.a, 0);
+        } else {
+          expect(c.floatingShadow.a, greaterThan(0));
+        }
       });
     });
   }
