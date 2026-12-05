@@ -5,9 +5,16 @@ import 'dart:io';
 
 import 'package:atomic_notes/appearance/appearance_controller.dart';
 import 'package:atomic_notes/appearance/appearance_preferences.dart';
+import 'package:atomic_notes/database/note.dart';
+import 'package:atomic_notes/database/notes_repository.dart';
+import 'package:atomic_notes/database/sync_status.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+
+import '../logout_orchestration_test.dart' show LogoutTestApi;
+import '../notes_repository_lifecycle_test.dart' show TestVault;
 
 void main() {
   group('stored value', () {
@@ -49,6 +56,53 @@ void main() {
 
       final raw = await Hive.openBox<dynamic>('appearanceBox');
       expect(raw.toMap(), {'themeMode': 'dark'});
+      expect((await HiveAppearanceStore.open()).read(), AppearanceMode.dark);
+    });
+
+    test('persists light mode separately under appearanceBox / themeMode',
+        () async {
+      final store = await HiveAppearanceStore.open();
+      await store.write(AppearanceMode.light);
+      await Hive.close();
+
+      final raw = await Hive.openBox<dynamic>('appearanceBox');
+      expect(raw.toMap(), {'themeMode': 'light'});
+      expect((await HiveAppearanceStore.open()).read(), AppearanceMode.light);
+    });
+
+    test('logout local cache wipe preserves appearanceBox preference',
+        () async {
+      final store = await HiveAppearanceStore.open();
+      await store.write(AppearanceMode.dark);
+
+      final notesBox = await Hive.openBox('logout-appearance-notes');
+      SyncStatusHelper.syncBox =
+          await Hive.openBox<bool>('logout-appearance-sync');
+      await SyncStatusHelper.setSyncStatus(true);
+      final api = LogoutTestApi()..user = 'appearance-owner';
+      final vault = TestVault();
+      final repo = NotesRepository.forTest(
+        box: notesBox,
+        api: api,
+        vault: vault,
+        checkConnectivity: () async => [ConnectivityResult.wifi],
+      );
+      await repo.start();
+      await repo.save(Note.create()..body = 'Public synced note');
+      expect(await repo.syncNow(instant: true), isTrue);
+
+      var localCleared = false;
+      await repo.logoutSafely(finishLocal: (checkCurrent) async {
+        checkCurrent();
+        localCleared = true;
+      });
+      expect(localCleared, isTrue);
+      expect(notesBox.isEmpty, isTrue);
+
+      await repo.stop(waitForSync: true);
+      repo.dispose();
+      await Hive.close();
+
       expect((await HiveAppearanceStore.open()).read(), AppearanceMode.dark);
     });
 
@@ -148,6 +202,43 @@ void main() {
     await controller.setMode(AppearanceMode.dark);
     await tester.pumpAndSettle(); // MaterialApp animates the theme change
     expect(find.text('dark'), findsOneWidget);
+    expect(outerBuilds, 1);
+  });
+
+  testWidgets('reduced motion switches theme without animation frames',
+      (tester) async {
+    final controller = AppearanceController(
+        store: MemoryAppearanceStore(), themeSwitchingEnabled: true);
+    var outerBuilds = 0;
+    await tester.pumpWidget(MediaQuery(
+      data: const MediaQueryData(disableAnimations: true),
+      child: AppearanceScope(
+        controller: controller,
+        child: Builder(builder: (context) {
+          outerBuilds++;
+          final reduced = MediaQuery.disableAnimationsOf(context);
+          return ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => MaterialApp(
+              themeMode: controller.themeMode,
+              themeAnimationDuration:
+                  reduced ? Duration.zero : kThemeAnimationDuration,
+              theme: ThemeData(brightness: Brightness.light),
+              darkTheme: ThemeData(brightness: Brightness.dark),
+              home: Builder(
+                  builder: (context) => Text(Theme.of(context).brightness.name)),
+            ),
+          );
+        }),
+      ),
+    ));
+    expect(find.text('system'), findsNothing);
+    await controller.setMode(AppearanceMode.dark);
+    await tester.pump();
+    expect(find.text('dark'), findsOneWidget);
+    await controller.setMode(AppearanceMode.light);
+    await tester.pump();
+    expect(find.text('light'), findsOneWidget);
     expect(outerBuilds, 1);
   });
 }
