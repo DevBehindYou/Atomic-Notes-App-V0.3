@@ -297,6 +297,8 @@ class _RecoveryPageState extends State<RecoveryPage> {
         key: const ValueKey('recovery-password'),
         controller: _password,
         obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
         enabled: !busy,
         decoration: const InputDecoration(
             labelText: 'Backup password',
