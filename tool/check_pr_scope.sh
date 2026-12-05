@@ -12,7 +12,8 @@
 #   tool/check_pr_scope.sh <label> <base-ref> [--worktree] [--allow-file FILE]
 #
 #   label         foundation | component | state | page | legacy | rename |
-#                 verify | gate | save-ack | owned-save | bin-purge
+#                 verify | gate | save-ack | owned-save | bin-purge |
+#                 recovery-panel
 #   base-ref      the last ACCEPTED checkpoint (commit or tag). It must be an
 #                 ancestor of HEAD. Check it against the handoff record:
 #                 ancestry alone cannot prove the right checkpoint was chosen.
@@ -42,7 +43,7 @@ die() {
 }
 
 usage() {
-  echo "usage: tool/check_pr_scope.sh <foundation|component|state|page|legacy|rename|verify|gate> <base-ref> [--worktree] [--allow-file FILE]" >&2
+  echo "usage: tool/check_pr_scope.sh <foundation|component|state|page|legacy|rename|verify|gate|recovery-panel> <base-ref> [--worktree] [--allow-file FILE]" >&2
   exit 2
 }
 
@@ -111,6 +112,7 @@ presentation=(
   'lib/authentication/auth_pages/*'
   'lib/profile/guest_workspace_page.dart'
   'lib/recovery/recovery_page.dart'
+  'lib/recovery/recovery_status_panel.dart'
   'lib/recovery/import_preview_view.dart'
   'lib/platform/browser_preview_gate.dart'
   'lib/ui/*'
@@ -254,6 +256,20 @@ case $label in
     allowed=('tool/check_pr_scope.sh' 'tool/test_check_pr_scope.sh')
     manifest_ok=false
     ;;
+  recovery-panel)
+    # Option B (5 December observer verdict): extracts only RecoveryStatusPanel
+    # out of protected recovery_diagnostics.dart into its presentation file
+    # and updates its presentation export and tests, leaving all facts,
+    # diagnostic logic, redaction, actions and storage untouched.
+    allowed=(
+      'lib/recovery/recovery_diagnostics.dart'
+      'lib/recovery/recovery_status_panel.dart'
+      'test/recovery/recovery_diagnostics_test.dart'
+    )
+    review=("${allowed[@]}")
+    manifest_ok=false
+    region['lib/recovery/recovery_diagnostics.dart']='recovery-status-panel-extract'
+    ;;
   *)
     echo "check_pr_scope: unknown label '$label'" >&2
     usage
@@ -371,67 +387,70 @@ while IFS= read -r -d '' p; do paths+=("$p"); done <"$tmp/sorted"
 #                   lexer, not a Dart parser: getters, generic methods and
 #                   annotations spanning lines are refused, not supported.
 # yaml-block:KEY    a two-space-indented YAML key and its nested lines
+read -r -d '' DART_LEX_AWK <<'EOF' || true
+  function isident(ch) { return ch ~ /[A-Za-z0-9_$]/ }
+  # Lexes the whole file. For each line, records the brace depth at its
+  # start, whether it starts in plain code, and a copy holding only plain
+  # code characters (comments, strings and interpolations blanked).
+  function lex(   i, j, n, line, c, nx, nx2, prev, out, state, bdepth, depth, top) {
+    state = "code"; bdepth = 0; depth = 0; top = 0
+    for (i = 1; i <= NR; i++) {
+      line = lines[i]; n = length(line); out = ""
+      if (state == "line") state = "code"                  # a line comment ends here
+      if (state == "str" && !striple[top + 1]) return 0   # unterminated simple string
+      startdepth[i] = depth
+      startcode[i] = (state == "code" && top == 0)
+      for (j = 1; j <= n; j++) {
+        c = substr(line, j, 1); nx = substr(line, j + 1, 1); nx2 = substr(line, j + 2, 1)
+        if (state == "block") {
+          if (c == "/" && nx == "*") { bdepth++; j++; out = out "  "; continue }
+          if (c == "*" && nx == "/") { bdepth--; j++; out = out "  "; if (bdepth == 0) state = "code"; continue }
+          out = out " "; continue
+        }
+        if (state == "str") {
+          q = sq[top + 1]
+          if (!sraw[top + 1] && c == "\\") { j++; out = out "  "; continue }
+          if (!sraw[top + 1] && c == "$" && nx == "{") {
+            top++; idepth[top] = 0; state = "code"; j++; out = out "  "; continue
+          }
+          if (c == q) {
+            if (!striple[top + 1]) { state = "code"; out = out " "; continue }
+            if (nx == q && nx2 == q) { state = "code"; j += 2; out = out "   "; continue }
+          }
+          out = out " "; continue
+        }
+        # state == "code" (plain, or inside an interpolation when top > 0)
+        if (c == "/" && nx == "/") { state = "line"; break }
+        if (c == "/" && nx == "*") { state = "block"; bdepth = 1; j++; out = out "  "; continue }
+        prev = (j > 1) ? substr(line, j - 1, 1) : ""
+        raw = 0
+        if (c == "r" && (nx == "\047" || nx == "\"") && !isident(prev)) { raw = 1; j++; c = nx; nx = substr(line, j + 1, 1); nx2 = substr(line, j + 2, 1) }
+        if (c == "\047" || c == "\"") {
+          sq[top + 1] = c; sraw[top + 1] = raw; striple[top + 1] = 0
+          if (nx == c && nx2 == c) { striple[top + 1] = 1; j += 2 }
+          state = "str"; out = out (raw ? "  " : " ") (striple[top + 1] ? "  " : ""); continue
+        }
+        if (top > 0) {
+          if (c == "{") idepth[top]++
+          else if (c == "}") {
+            if (idepth[top] == 0) { top--; state = "str"; out = out " "; continue }
+            idepth[top]--
+          }
+          out = out " "; continue
+        }
+        if (c == "{") depth++
+        else if (c == "}") { depth--; if (depth < 0) return 0 }
+        out = out c
+      }
+      code[i] = out
+    }
+    return (state == "code" || state == "line") && top == 0 && depth == 0
+  }
+EOF
+
 region_bounds() {
   local rule=$1 file=$2
-  awk -v mode="${rule%%:*}" -v name="${rule#*:}" '
-    function isident(ch) { return ch ~ /[A-Za-z0-9_$]/ }
-    # Lexes the whole file. For each line, records the brace depth at its
-    # start, whether it starts in plain code, and a copy holding only plain
-    # code characters (comments, strings and interpolations blanked).
-    function lex(   i, j, n, line, c, nx, nx2, prev, out, state, bdepth, depth, top) {
-      state = "code"; bdepth = 0; depth = 0; top = 0
-      for (i = 1; i <= NR; i++) {
-        line = lines[i]; n = length(line); out = ""
-        if (state == "line") state = "code"                  # a line comment ends here
-        if (state == "str" && !striple[top + 1]) return 0   # unterminated simple string
-        startdepth[i] = depth
-        startcode[i] = (state == "code" && top == 0)
-        for (j = 1; j <= n; j++) {
-          c = substr(line, j, 1); nx = substr(line, j + 1, 1); nx2 = substr(line, j + 2, 1)
-          if (state == "block") {
-            if (c == "/" && nx == "*") { bdepth++; j++; out = out "  "; continue }
-            if (c == "*" && nx == "/") { bdepth--; j++; out = out "  "; if (bdepth == 0) state = "code"; continue }
-            out = out " "; continue
-          }
-          if (state == "str") {
-            q = sq[top + 1]
-            if (!sraw[top + 1] && c == "\\") { j++; out = out "  "; continue }
-            if (!sraw[top + 1] && c == "$" && nx == "{") {
-              top++; idepth[top] = 0; state = "code"; j++; out = out "  "; continue
-            }
-            if (c == q) {
-              if (!striple[top + 1]) { state = "code"; out = out " "; continue }
-              if (nx == q && nx2 == q) { state = "code"; j += 2; out = out "   "; continue }
-            }
-            out = out " "; continue
-          }
-          # state == "code" (plain, or inside an interpolation when top > 0)
-          if (c == "/" && nx == "/") { state = "line"; break }
-          if (c == "/" && nx == "*") { state = "block"; bdepth = 1; j++; out = out "  "; continue }
-          prev = (j > 1) ? substr(line, j - 1, 1) : ""
-          raw = 0
-          if (c == "r" && (nx == "\047" || nx == "\"") && !isident(prev)) { raw = 1; j++; c = nx; nx = substr(line, j + 1, 1); nx2 = substr(line, j + 2, 1) }
-          if (c == "\047" || c == "\"") {
-            sq[top + 1] = c; sraw[top + 1] = raw; striple[top + 1] = 0
-            if (nx == c && nx2 == c) { striple[top + 1] = 1; j += 2 }
-            state = "str"; out = out (raw ? "  " : " ") (striple[top + 1] ? "  " : ""); continue
-          }
-          if (top > 0) {
-            if (c == "{") idepth[top]++
-            else if (c == "}") {
-              if (idepth[top] == 0) { top--; state = "str"; out = out " "; continue }
-              idepth[top]--
-            }
-            out = out " "; continue
-          }
-          if (c == "{") depth++
-          else if (c == "}") { depth--; if (depth < 0) return 0 }
-          out = out c
-        }
-        code[i] = out
-      }
-      return (state == "code" || state == "line") && top == 0 && depth == 0
-    }
+  awk -v mode="${rule%%:*}" -v name="${rule#*:}" "$DART_LEX_AWK"'
     { lines[NR] = $0 }
     END {
       s = 0; e = 0
@@ -500,6 +519,399 @@ bin_purge_bounds() {
   printf '%s %s\n' "$rs" "$de"
 }
 
+# Option B helper: checks that candidate recovery_diagnostics.dart keeps every
+# protected type, fact, message, redaction, and action byte-identical while
+# changing only the top import/export prologue (presentation imports/export
+# only) and optionally extracting RecoveryStatusPanel + its state out of the
+# bottom of the file.
+recovery_panel_scan() {
+  local mode=$1 file=$2 reqfile=$3 exportfile=${4:-/dev/null}
+  awk -v mode="$mode" -v reqfile="$reqfile" -v exportfile="$exportfile" "$DART_LEX_AWK"'
+    function norm(s) {
+      gsub(/[ \t]+/, " ", s)
+      sub(/^ /, "", s)
+      sub(/ $/, "", s)
+      return s
+    }
+    function extract_export_dest(stmt,   q, rest, qt) {
+      q = "\047"
+      if (stmt ~ ("^export " q "package:atomic_notes/(recovery/recovery_status_panel|ui/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*)\\.dart" q " show RecoveryStatusPanel;$")) {
+        qt = q
+      } else if (stmt ~ "^export \"package:atomic_notes/(recovery/recovery_status_panel|ui/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*)\\.dart\" show RecoveryStatusPanel;$") {
+        qt = "\""
+      } else {
+        return ""
+      }
+      rest = stmt
+      sub("^export " qt "package:atomic_notes/", "", rest)
+      sub(qt " show RecoveryStatusPanel;$", "", rest)
+      return "lib/" rest
+    }
+    function is_allowed_directive(stmt,   q) {
+      q = "\047"
+      if (stmt == ("import " q "dart:convert" q ";") || stmt == "import \"dart:convert\";") return 1
+      if (stmt ~ ("^import (" q "package:atomic_notes/(recovery/(record_integrity|recovery_status_panel|recovery_page|import_preview_view)|ui/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*|theme/(app_tokens|atomic_[a-z0-9_]+))\\.dart" q "|\"package:atomic_notes/(recovery/(record_integrity|recovery_status_panel|recovery_page|import_preview_view)|ui/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*|theme/(app_tokens|atomic_[a-z0-9_]+))\\.dart\");$")) return 1
+      if (stmt ~ ("^import (" q "package:flutter/(material|widgets|foundation)\\.dart" q "|\"package:flutter/(material|widgets|foundation)\\.dart\");$")) return 1
+      if (extract_export_dest(stmt) != "") return 1
+      return 0
+    }
+    { lines[NR] = $0 }
+    END {
+      if (!lex()) exit 3
+      i = 1
+      d_count = 0
+      export_count = 0
+      while (i <= NR) {
+        while (i <= NR && lines[i] ~ /^[ \t]*$/) i++
+        if (i > NR) break
+        if (!(startcode[i] && startdepth[i] == 0 && code[i] ~ /^(import|export)[ \t]/)) break
+        stmt = ""
+        d_end = 0
+        for (k = i; k <= NR; k++) {
+          stmt = (stmt == "" ? norm(lines[k]) : stmt " " norm(lines[k]))
+          semi = index(code[k], ";")
+          if (semi > 0) {
+            if (substr(lines[k], semi + 1) ~ /[^ \t]/) exit 3
+            d_end = k
+            break
+          }
+        }
+        if (!d_end) exit 3
+        stmt = norm(stmt)
+        if (mode == "new") {
+          if (!is_allowed_directive(stmt)) exit 3
+          edest = extract_export_dest(stmt)
+          if (edest != "") {
+            export_count++
+            print edest > exportfile
+          }
+        }
+        d_count++
+        dirs[d_count] = stmt
+        i = d_end + 1
+      }
+      while (i <= NR && lines[i] ~ /^[ \t]*$/) i++
+      if (i > NR) exit 3
+      core_start = i
+
+      if (mode == "old") {
+        panel_found = 0
+        panel_start = 0
+        for (k = core_start; k <= NR; k++) {
+          if (startcode[k] && startdepth[k] == 0 && code[k] ~ /^class[ \t]+RecoveryStatusPanel([ \t{<]|$)/) {
+            panel_found++
+            panel_start = k
+          }
+        }
+        if (panel_found != 1) exit 3
+        while (panel_start > core_start && lines[panel_start - 1] ~ /^\/\/\//) panel_start--
+        core_end = panel_start - 1
+        while (core_end >= core_start && lines[core_end] ~ /^[ \t]*$/) core_end--
+        if (core_end < core_start) exit 3
+        # Ensure base core closes cleanly with "}" and nothing follows on that line.
+        if (code[core_end] !~ /\}[ \t]*$/ || startdepth[core_end] < 0) exit 3
+        for (k = 1; k <= d_count; k++) {
+          if (dirs[k] !~ /app_tokens\.dart/ && dirs[k] !~ /flutter\/material\.dart/) {
+            print dirs[k] > reqfile
+          }
+        }
+        close(reqfile)
+        print core_start, core_end, NR
+      } else {
+        close(exportfile)
+        while ((getline r < reqfile) > 0) req[r] = 0
+        close(reqfile)
+        has_app_tokens = 0
+        for (k = 1; k <= d_count; k++) {
+          if (dirs[k] in req) req[dirs[k]] = 1
+          if (dirs[k] ~ /app_tokens\.dart/) has_app_tokens = 1
+        }
+        for (r in req) if (req[r] != 1) exit 3
+        print core_start, NR, has_app_tokens, export_count
+      }
+    }
+  ' "$file"
+}
+
+check_recovery_dest() {
+  local path=$1 newsrc=$2 dest_raw=$tmp/rp-dest.raw dest=$tmp/rp-dest
+  local entry tracked line count=0 tab=$'\t' re
+  re="^(100644|100755) [0-9a-f]+ 0${tab}(.*)$"
+  [[ -n $path ]] || return 1
+  if [[ $newsrc == index ]]; then
+    entry=$(git ls-files -s -z -- "$path" | tr '\0' '\n') || return 1
+    [[ -n $entry ]] || return 1
+    while IFS= read -r line; do
+      [[ -z $line ]] && continue
+      count=$((count + 1))
+      [[ $line =~ $re ]] || return 1
+      [[ ${BASH_REMATCH[2]} == "$path" ]] || return 1
+    done <<<"$entry"
+    ((count == 1)) || return 1
+    git show ":$path" >"$dest_raw" || return 1
+  else
+    [[ -f $path && ! -L $path ]] || return 1
+    tracked=$(git ls-files -s -z -- "$path" | tr '\0' '\n') || return 1
+    [[ -n $tracked ]] || return 1
+    while IFS= read -r line; do
+      [[ -z $line ]] && continue
+      count=$((count + 1))
+      [[ $line =~ $re ]] || return 1
+      [[ ${BASH_REMATCH[2]} == "$path" ]] || return 1
+    done <<<"$tracked"
+    ((count == 1)) || return 1
+    cat -- "$path" >"$dest_raw" || return 1
+  fi
+  tr -d '\r' <"$dest_raw" >"$dest" || return 1
+  tr -d '\0' <"$dest" | cmp -s - "$dest" || return 1
+  awk "$DART_LEX_AWK"'
+    function trim(s) {
+      gsub(/[ \t\n]+/, " ", s)
+      sub(/^ /, "", s)
+      sub(/ $/, "", s)
+      return s
+    }
+    function check_ctor_params(params,   i, n, ch, pd, ad, bd, sd, seg, item, eq_pos, idx, nlen, named_raw, parts_n, parts) {
+      n = length(params)
+      pd = 0; ad = 0; bd = 0; sd = 0
+      named_raw = ""
+      for (i = 1; i <= n; i++) {
+        ch = substr(params, i, 1)
+        if (ch == "(") pd++
+        else if (ch == ")") pd--
+        else if (ch == "<") ad++
+        else if (ch == ">" && ad > 0) ad--
+        else if (ch == "[") sd++
+        else if (ch == "]") sd--
+        else if (ch == "{" && pd == 0 && ad == 0 && sd == 0 && bd == 0) {
+          bd = 1
+          idx = i + 1
+          for (i = idx; i <= n; i++) {
+            ch = substr(params, i, 1)
+            if (ch == "(") pd++
+            else if (ch == ")") pd--
+            else if (ch == "<") ad++
+            else if (ch == ">" && ad > 0) ad--
+            else if (ch == "[") sd++
+            else if (ch == "]") sd--
+            else if (ch == "{") bd++
+            else if (ch == "}") {
+              bd--
+              if (bd == 0 && pd == 0 && ad == 0 && sd == 0) {
+                named_raw = substr(params, idx, i - idx)
+                break
+              }
+            }
+          }
+          break
+        }
+      }
+      if (named_raw == "") return
+      # Split top-level comma-separated parameters inside { ... }
+      parts_n = 0
+      seg = ""
+      pd = 0; ad = 0; bd = 0; sd = 0
+      nlen = length(named_raw)
+      for (i = 1; i <= nlen; i++) {
+        ch = substr(named_raw, i, 1)
+        if (ch == "(") pd++
+        else if (ch == ")") pd--
+        else if (ch == "<") ad++
+        else if (ch == ">" && ad > 0) ad--
+        else if (ch == "{") bd++
+        else if (ch == "}") bd--
+        else if (ch == "[") sd++
+        else if (ch == "]") sd--
+        if (ch == "," && pd == 0 && ad == 0 && bd == 0 && sd == 0) {
+          parts_n++
+          parts[parts_n] = trim(seg)
+          seg = ""
+        } else {
+          seg = seg ch
+        }
+      }
+      if (trim(seg) != "") {
+        parts_n++
+        parts[parts_n] = trim(seg)
+      }
+      for (i = 1; i <= parts_n; i++) {
+        item = parts[i]
+        # Strip optional "= default_expr" at top nesting depth
+        pd = 0; ad = 0; bd = 0; sd = 0
+        eq_pos = 0
+        for (idx = 1; idx <= length(item); idx++) {
+          ch = substr(item, idx, 1)
+          if (ch == "(") pd++
+          else if (ch == ")") pd--
+          else if (ch == "<") ad++
+          else if (ch == ">" && ad > 0) ad--
+          else if (ch == "{") bd++
+          else if (ch == "}") bd--
+          else if (ch == "[") sd++
+          else if (ch == "]") sd--
+          else if (ch == "=" && substr(item, idx + 1, 1) != ">" && pd == 0 && ad == 0 && bd == 0 && sd == 0) {
+            eq_pos = idx
+            break
+          }
+        }
+        if (eq_pos > 0) item = trim(substr(item, 1, eq_pos - 1))
+        if (item ~ /(^|[ \t.])facts$/) {
+          has_facts = 1
+          if (item !~ /this\.facts$/) {
+            if (item ~ /(^|[ \t])RecoveryFacts[ \t]+facts$/) facts_typed = 1
+          } else {
+            facts_needs_field = 1
+          }
+        }
+        if (item ~ /(^|[ \t.])onAction$/) {
+          has_onAction = 1
+          if (item !~ /this\.onAction$/) {
+            if (item ~ /(Function|RecoveryAction)/) action_typed = 1
+          } else {
+            action_needs_field = 1
+          }
+        }
+      }
+    }
+    function check_member(m,   stripped, open_p, pd, idx, n, ch, plist) {
+      m = trim(m)
+      if (m == "") return
+      stripped = m
+      while (stripped ~ /^@[A-Za-z_][A-Za-z0-9_.]*([ \t]*\([^(){};]*\))?[ \t]+/) {
+        sub(/^@[A-Za-z_][A-Za-z0-9_.]*([ \t]*\([^(){};]*\))?[ \t]+/, "", stripped)
+      }
+      if (stripped ~ /^(const[ \t]+)?RecoveryStatusPanel[ \t]*\(/) {
+        ctor_found++
+        open_p = index(stripped, "(")
+        n = length(stripped)
+        pd = 0
+        for (idx = open_p; idx <= n; idx++) {
+          ch = substr(stripped, idx, 1)
+          if (ch == "(") pd++
+          else if (ch == ")") {
+            pd--
+            if (pd == 0) {
+              plist = substr(stripped, open_p + 1, idx - open_p - 1)
+              check_ctor_params(plist)
+              break
+            }
+          }
+        }
+      }
+      if (index(stripped, "{") == 0) {
+        if (stripped ~ /^(late[ \t]+)?(final[ \t]+)?RecoveryFacts[ \t]+(get[ \t]+)?facts([ \t]*(=>|;|=)|$)/) {
+          field_facts_typed = 1
+        }
+        if (stripped ~ /^(late[ \t]+)?(final[ \t]+)?[^=]*((^|[ \t<(])Function([ \t<(]|$)|RecoveryAction).*([ \t)]+|get[ \t]+)onAction([ \t]*(=>|;|=)|$)/) {
+          field_action_typed = 1
+        }
+      }
+    }
+    { lines[NR] = $0 }
+    END {
+      if (!lex()) exit 3
+      cls_found = 0
+      cls_line = 0
+      for (k = 1; k <= NR; k++) {
+        if (startcode[k] && startdepth[k] == 0 &&
+            code[k] ~ /^((abstract|base|final|interface|sealed)[ \t]+)*class[ \t]+RecoveryStatusPanel([ \t{<]|$)/) {
+          cls_found++
+          cls_line = k
+        }
+      }
+      if (cls_found != 1) exit 3
+
+      # Extract class header and collect class-body members via brace/paren balance
+      hdr = ""
+      in_cls = 0
+      cdepth = 0
+      pdepth = 0
+      member = ""
+      ctor_found = 0
+      has_facts = 0; facts_typed = 0; facts_needs_field = 0; field_facts_typed = 0
+      has_onAction = 0; action_typed = 0; action_needs_field = 0; field_action_typed = 0
+
+      for (k = cls_line; k <= NR; k++) {
+        t = code[k]
+        n = length(t)
+        for (j = 1; j <= n; j++) {
+          c = substr(t, j, 1)
+          if (!in_cls) {
+            if (c == "{") {
+              in_cls = 1
+              cdepth = 1
+              hdr = trim(hdr)
+            } else {
+              hdr = hdr c
+            }
+            continue
+          }
+          if (c == "(") pdepth++
+          else if (c == ")" && pdepth > 0) pdepth--
+          if (c == "{") {
+            cdepth++
+            member = member c
+          } else if (c == "}") {
+            cdepth--
+            if (cdepth == 0) {
+              check_member(member)
+              member = ""
+              break
+            }
+            member = member c
+            if (cdepth == 1 && pdepth == 0) {
+              check_member(member)
+              member = ""
+            }
+          } else if (c == ";" && cdepth == 1 && pdepth == 0) {
+            member = member c
+            check_member(member)
+            member = ""
+          } else {
+            member = member c
+          }
+        }
+        if (in_cls && cdepth == 0) break
+        if (!in_cls) hdr = hdr " "
+        else member = member " "
+      }
+
+      if (!in_cls || cdepth != 0) exit 3
+      if (hdr !~ /^((base|final|interface|sealed)[ \t]+)?class[ \t]+RecoveryStatusPanel[ \t]+extends[ \t]+(StatefulWidget|StatelessWidget)([ \t]+with[ \t]+[A-Za-z0-9_, \t]+)?$/) exit 3
+      if (ctor_found != 1) exit 3
+      if (!has_facts || !(facts_typed || (facts_needs_field && field_facts_typed))) exit 3
+      if (!has_onAction || !(action_typed || (action_needs_field && field_action_typed))) exit 3
+    }
+  ' "$dest"
+}
+
+check_recovery_panel_extract() {
+  local old=$1 new=$2 newsrc=$3 old_info new_info
+  local o_cs o_ce o_nr n_cs n_nr n_tokens n_exports core_len n_ce dest_path
+  local req=$tmp/rp-req exports=$tmp/rp-exports
+  tr -d '\0' <"$old" | cmp -s - "$old" || return 1
+  tr -d '\0' <"$new" | cmp -s - "$new" || return 1
+  : >"$req" || die "cannot write temp file"
+  : >"$exports" || die "cannot write temp file"
+  old_info=$(recovery_panel_scan old "$old" "$req") || return 1
+  new_info=$(recovery_panel_scan new "$new" "$req" "$exports") || return 1
+  read -r o_cs o_ce o_nr <<<"$old_info"
+  read -r n_cs n_nr n_tokens n_exports <<<"$new_info"
+  core_len=$((o_ce - o_cs + 1))
+  n_ce=$((n_cs + core_len - 1))
+  ((n_ce <= n_nr)) || return 1
+  cmp -s <(sed -n "${o_cs},${o_ce}p" "$old") <(sed -n "${n_cs},${n_ce}p" "$new") || return 1
+  if awk -v start="$((n_ce + 1))" 'NR >= start && /[^ \t]/ { exit 1 }' "$new"; then
+    ((n_tokens == 0)) || return 1
+    ((n_exports == 1)) || return 1
+    dest_path=$(head -n 1 "$exports") || return 1
+    check_recovery_dest "$dest_path" "$newsrc" || return 1
+    return 0
+  fi
+  ((n_exports == 0)) || return 1
+  cmp -s <(sed -n "$((o_ce + 1)),\$p" "$old") <(sed -n "$((n_ce + 1)),\$p" "$new")
+}
+
 # Fails (returns 1) unless every changed line between the base version and
 # the given new version lies inside the rule's region in both versions.
 check_region() {
@@ -511,11 +923,15 @@ check_region() {
     git cat-file -e ":$path" 2>/dev/null || return 1           # deleted from the index
     git show ":$path" >"$new.raw" || die "git show failed for :$path"
   else
-    [[ -f $path ]] || return 1                                  # deleted in the work tree
+    [[ -f $path && ! -L $path ]] || return 1                    # deleted or symlink in worktree
     cat -- "$path" >"$new.raw" || die "cannot read $path"
   fi
   tr -d '\r' <"$old.raw" >"$old" || die "tr failed"
   tr -d '\r' <"$new.raw" >"$new" || die "tr failed"
+  if [[ $rule == recovery-status-panel-extract ]]; then
+    check_recovery_panel_extract "$old" "$new" "$newsrc"
+    return $?
+  fi
   if [[ $rule == bin-purge-members ]]; then
     ob=$(bin_purge_bounds "$old" dart-method-optional) || return 1
     nb=$(bin_purge_bounds "$new" dart-method) || return 1
@@ -559,7 +975,7 @@ failures=0
 flagged=()
 for p in ${paths[@]+"${paths[@]}"}; do
   shown=$(printf '%q' "$p")
-  if matches "$p" "${banned[@]}"; then
+  if matches "$p" "${banned[@]}" && ! [[ $label == recovery-panel && $p == lib/recovery/recovery_diagnostics.dart ]]; then
     echo "OUT OF SCOPE (never allowed): $shown"
     failures=$((failures + 1))
     continue
