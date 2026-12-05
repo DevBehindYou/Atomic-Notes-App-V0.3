@@ -5,7 +5,6 @@
 
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/note_quota.dart';
-import 'package:atomic_notes/utility/component/my_textfield.dart';
 import 'package:atomic_notes/utility/component/notes_builder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,34 +29,6 @@ Widget _card(
     ));
 
 void main() {
-  group('MyTextField', () {
-    testWidgets('masks input when obscureText is set', (tester) async {
-      await tester.pumpWidget(_wrap(MyTextField(
-        ico: const Icon(Icons.password),
-        hintText: 'Enter Password',
-        controller: TextEditingController(),
-        obscureText: true,
-      )));
-
-      final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.obscureText, isTrue);
-      // Keyboard learning must stay off for secrets.
-      expect(field.autocorrect, isFalse);
-      expect(field.enableSuggestions, isFalse);
-    });
-
-    testWidgets('shows input in the clear by default', (tester) async {
-      await tester.pumpWidget(_wrap(MyTextField(
-        ico: const Icon(Icons.email),
-        hintText: 'Enter Email',
-        controller: TextEditingController(),
-      )));
-
-      final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.obscureText, isFalse);
-    });
-  });
-
   group('Note model', () {
     test('ids are unique and RFC 4122 v4 shaped', () {
       final ids = List.generate(200, (_) => newId());

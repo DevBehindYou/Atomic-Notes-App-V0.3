@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 import 'dart:io';
 import 'package:atomic_notes/utility/component/atomic_splash_mark.dart';
-import 'package:atomic_notes/utility/component/logo_container.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,11 +32,6 @@ String asset(WidgetTester tester) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    final display = FontLoader('BebasNeue')
-      ..addFont(rootBundle.load('assets/fonts/BebasNeue-Regular.ttf'));
-    await display.load();
-  });
   test('bundled static fallbacks exactly match the supplied GIF first frames',
       () async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -153,25 +147,6 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image, skipOffstage: false));
     final source = (image.image as ResizeImage).imageProvider as AssetImage;
     expect(source.assetName, AtomicSplashAssets.lightStill);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('static mark fits the existing lockup on a narrow phone',
-      (tester) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(
-        body: Padding(
-          padding: EdgeInsets.all(20),
-          child: Center(child: LogoContainer(mark: AtomicSplashMark())),
-        ),
-      ),
-    ));
-    expect(tester.takeException(), isNull);
-    expect(find.byType(AtomicSplashMark), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

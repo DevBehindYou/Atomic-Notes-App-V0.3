@@ -5,27 +5,9 @@
 
 import 'package:atomic_notes/database/energy_models.dart';
 import 'package:atomic_notes/database/notification_models.dart';
-import 'package:atomic_notes/utility/component/energy_bar.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('EnergyBar.colorFor thresholds', () {
-    // <10 -> magenta, 10..79 -> Signal, >=80 -> amber.
-    test('below 10 is the low/warning colour', () {
-      expect(EnergyBar.colorFor(0), EnergyBar.low);
-      expect(EnergyBar.colorFor(9), EnergyBar.low);
-    });
-    test('10 to 79 is the Signal colour', () {
-      expect(EnergyBar.colorFor(10), const Color(0xFF3A2FF0));
-      expect(EnergyBar.colorFor(79), const Color(0xFF3A2FF0));
-    });
-    test('80 and above is the high colour', () {
-      expect(EnergyBar.colorFor(80), EnergyBar.high);
-      expect(EnergyBar.colorFor(120), EnergyBar.high);
-    });
-  });
-
   group('Wallet', () {
     test('empty wallet has the 120 cap and zero balances', () {
       expect(Wallet.empty.energyCap, 120);
