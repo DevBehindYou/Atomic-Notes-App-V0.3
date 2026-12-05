@@ -564,7 +564,7 @@ void main() {
       account = 'account-b';
       count.complete(5);
       await _settle(tester);
-      expect(tester.widget<Text>(_k('tf-setup-codes-left')).data, 'â€“');
+      expect(tester.widget<Text>(_k('tf-setup-codes-left')).data, '–');
     });
 
     testWidgets('a sign-in change while a code prompt is open shows nothing',
