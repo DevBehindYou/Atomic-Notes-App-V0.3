@@ -1,5 +1,3 @@
-import 'package:atomic_notes/theme/app_theme.dart';
-import 'package:atomic_notes/theme/app_tokens.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
@@ -35,33 +33,9 @@ void main() {
     }
   });
 
-  group('compatibility light theme bridge (ADR-011)', () {
-    test('AppTheme.light carries AtomicColors.light explicitly', () {
-      expect(AppTheme.light.extension<AtomicColors>(), same(AtomicColors.light));
-    });
-
-    test('AppTheme.light keeps the shipped look until pages migrate', () {
-      expect(AppTheme.light.scaffoldBackgroundColor, AppColors.paper);
-      expect(AppTheme.light.colorScheme.primary, AppColors.ink);
-    });
-
-    testWidgets('context.colors resolves the real extension under AppTheme.light',
-        (tester) async {
-      late AtomicColors seen;
-      await pumpThemed(
-        tester,
-        Builder(builder: (context) {
-          seen = context.colors;
-          return const SizedBox();
-        }),
-        theme: AppTheme.light,
-      );
-      expect(seen, same(AtomicColors.light));
-    });
-  });
-
   for (final entry in atomicThemes.entries) {
-    testWidgets('dialogs and sheets resolve the ${entry.key} palette', (tester) async {
+    testWidgets('dialogs and sheets resolve the ${entry.key} palette',
+        (tester) async {
       late AtomicColors seen;
       await pumpThemed(
         tester,
@@ -175,7 +149,8 @@ void main() {
         snackBar.elevation,
         expected.brightness == Brightness.light ? 8 : 0,
       );
-      final alertIcon = tester.widget<Icon>(find.byIcon(AtomicIcons.alertCircle));
+      final alertIcon =
+          tester.widget<Icon>(find.byIcon(AtomicIcons.alertCircle));
       expect(alertIcon.color, AtomicSnackBar.errorColor(expected));
       final snackText = tester.widget<Text>(find.text('Sync failed'));
       expect(snackText.style?.color, expected.onInverse);

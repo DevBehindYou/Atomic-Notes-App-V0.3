@@ -459,9 +459,18 @@ void main() {
     testWidgets('hidden while the controller does not allow switching',
         (tester) async {
       await _pump(tester,
-          scope: AppearanceController(store: MemoryAppearanceStore()));
+          scope: AppearanceController(
+              store: MemoryAppearanceStore(), themeSwitchingEnabled: false));
       await _reveal(tester, _key('settings-mascot'));
       expect(_key('settings-theme'), findsNothing);
+    });
+
+    testWidgets('shown by default once M9 activates switching', (tester) async {
+      final controller = AppearanceController(store: MemoryAppearanceStore());
+      addTearDown(controller.dispose);
+      await _pump(tester, scope: controller);
+      await _reveal(tester, _key('settings-theme-segmented'));
+      expect(_key('settings-theme'), findsOneWidget);
     });
 
     testWidgets('the app scope shows the picker, and a choice is kept',
