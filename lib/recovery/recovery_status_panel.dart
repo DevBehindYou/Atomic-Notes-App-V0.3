@@ -1,6 +1,8 @@
 import 'package:atomic_notes/recovery/recovery_diagnostics.dart'
     show RecoveryAction, RecoveryDiagnostics, RecoveryFacts;
-import 'package:atomic_notes/theme/app_tokens.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_tokens.dart';
+import 'package:atomic_notes/theme/atomic_type.dart';
 import 'package:flutter/material.dart';
 
 /// Shows each issue with its next step. A step's button is disabled while it
@@ -48,10 +50,12 @@ class _RecoveryStatusPanelState extends State<RecoveryStatusPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final issues = RecoveryDiagnostics.diagnose(widget.facts);
     if (issues.isEmpty) {
-      return const Text('Nothing needs attention.',
-          key: ValueKey('recovery-status-ok'), style: AppType.bodyMd);
+      return Text('Nothing needs attention.',
+          key: const ValueKey('recovery-status-ok'),
+          style: AtomicType.bodyMedium.copyWith(color: c.textPrimary));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,16 +66,19 @@ class _RecoveryStatusPanelState extends State<RecoveryStatusPanel> {
             liveRegion: true,
             child: Padding(
               key: ValueKey('recovery-issue-${issue.code}'),
-              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              padding: const EdgeInsets.only(bottom: AtomicSpace.x2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(issue.message, style: AppType.bodyMd),
+                  Text(issue.message,
+                      style:
+                          AtomicType.bodyMedium.copyWith(color: c.textPrimary)),
                   if (_failed == issue.action)
                     Text(
                         'That did not finish. Your notes on this device are kept; you can try again.',
                         key: ValueKey('recovery-failed-${issue.code}'),
-                        style: AppType.bodyMd.copyWith(color: AppColors.error)),
+                        style: AtomicType.bodyMedium
+                            .copyWith(color: c.dangerText)),
                   if (_labels[issue.action] case final label?)
                     TextButton(
                       key: ValueKey('recovery-action-${issue.code}'),
