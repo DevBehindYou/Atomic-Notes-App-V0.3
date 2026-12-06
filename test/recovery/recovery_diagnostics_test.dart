@@ -263,5 +263,30 @@ void main() {
                           onAction: (_) async {}))))));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+        're-exported panel constructs without key and retains explicit key',
+        (tester) async {
+      const panelKey = ValueKey('explicit-recovery-panel');
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Column(children: [
+        RecoveryStatusPanel(
+            facts: const RecoveryFacts(), onAction: (_) async {}),
+        RecoveryStatusPanel(
+            key: panelKey,
+            facts: const RecoveryFacts(vaultLocked: true),
+            onAction: (_) async {}),
+      ]))));
+
+      final keyedFinder = find.byKey(panelKey);
+      expect(keyedFinder, findsOneWidget);
+      final keyedWidget = tester.widget<RecoveryStatusPanel>(keyedFinder);
+      expect(keyedWidget.key, equals(panelKey));
+      expect(find.byType(RecoveryStatusPanel), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('recovery-status-ok')), findsOneWidget);
+      expect(find.byKey(const ValueKey('recovery-action-vault_locked')),
+          findsOneWidget);
+    });
   });
 }
