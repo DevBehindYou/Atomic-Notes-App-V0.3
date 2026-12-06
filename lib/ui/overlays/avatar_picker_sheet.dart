@@ -15,15 +15,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// every bundled avatar. Tapping one sets it and closes the sheet.
 ///
 /// Open it with [show]; the widget is the sheet's content.
-class AvatarPickerDialog extends StatelessWidget {
-  const AvatarPickerDialog({super.key});
+class AvatarPickerSheet extends StatelessWidget {
+  const AvatarPickerSheet({super.key});
 
   static const double tile = 64;
 
   /// Opens the picker as a bottom sheet over [context].
   static Future<void> show(BuildContext context) => showAtomicSheet<void>(
         context: context,
-        builder: (_) => const AvatarPickerDialog(),
+        builder: (_) => const AvatarPickerSheet(),
       );
 
   @override
@@ -107,7 +107,7 @@ class _AvatarTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    const size = AvatarPickerDialog.tile;
+    const size = AvatarPickerSheet.tile;
     return AtomicPressable(
       semanticsLabel: 'Avatar $number',
       selected: selected,

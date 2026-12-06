@@ -12,7 +12,7 @@ import 'package:atomic_notes/ui/buttons/atomic_fab.dart';
 import 'package:atomic_notes/ui/chips/atomic_filter_chip.dart';
 import 'package:atomic_notes/ui/feedback/status_strip.dart';
 import 'package:atomic_notes/ui/motion/atomic_pressable.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -519,7 +519,7 @@ void main() {
           expect(_searchButton.hitTestable(), findsOneWidget);
           expect(find.byKey(const ValueKey('mascot-character')).hitTestable(),
               findsOneWidget);
-          final card = tester.getRect(find.byType(NotesBulder).first);
+          final card = tester.getRect(find.byType(NoteCard).first);
           expect(
             card.intersect(Rect.fromLTWH(0, 0, 320, viewHeight)).height,
             greaterThan(0),
@@ -532,7 +532,7 @@ void main() {
         expect(find.byType(NestedScrollView), findsOneWidget);
         await tester.drag(find.byType(NestedScrollView), const Offset(0, -500));
         await tester.pump();
-        expect(find.byType(NotesBulder).hitTestable().first, findsOneWidget);
+        expect(find.byType(NoteCard).hitTestable().first, findsOneWidget);
         await tester.pump(const Duration(seconds: 4));
         await tester.pump(const Duration(milliseconds: 300));
         await tester.drag(find.byType(NestedScrollView), const Offset(0, 500));
@@ -543,7 +543,7 @@ void main() {
         // The taller strip leaves the first card's top in view, not its centre.
         expect(
             find
-                .byType(NotesBulder)
+                .byType(NoteCard)
                 .hitTestable(at: const Alignment(-0.9, -0.9))
                 .first,
             findsOneWidget);
@@ -559,7 +559,7 @@ void main() {
         final welcome = find.byKey(const ValueKey('notes-welcome-section'));
         final height = tester.getSize(welcome).height;
         expect(height, greaterThan(0));
-        await tester.longPress(find.byType(NotesBulder).first);
+        await tester.longPress(find.byType(NoteCard).first);
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
         // Spec: the strip stays in selection mode, dimmed and inert.
@@ -667,7 +667,7 @@ void main() {
       tester,
     ) async {
       await _open(tester, _source());
-      expect(find.byType(NotesBulder), findsNWidgets(3));
+      expect(find.byType(NoteCard), findsNWidgets(3));
       expect(find.text('3 of 30 notes'), findsOneWidget);
       expect(find.text('Groceries'), findsOneWidget);
       expect(find.text('0/2'), findsOneWidget);
@@ -765,7 +765,7 @@ void main() {
         find.byKey(const ValueKey('notes-welcome-section')).hitTestable(),
         findsNothing,
       );
-      expect(find.byType(NotesBulder).hitTestable(), findsWidgets);
+      expect(find.byType(NoteCard).hitTestable(), findsWidgets);
     });
 
     testWidgets('on a tall screen the header stays put', (tester) async {
@@ -825,7 +825,7 @@ void main() {
 
     testWidgets('an empty account shows the invitation', (tester) async {
       await _open(tester, _source(empty: true));
-      expect(find.byType(NotesBulder), findsNothing);
+      expect(find.byType(NoteCard), findsNothing);
       expect(find.text('Write your first note'), findsOneWidget);
     });
   });
@@ -857,7 +857,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'rocket');
       await tester.pump();
       await tester.pump();
-      expect(find.byType(NotesBulder), findsOneWidget);
+      expect(find.byType(NoteCard), findsOneWidget);
       expect(find.text('Ideas'), findsOneWidget);
       tester.view.resetViewInsets();
       await tester.pump();
@@ -872,7 +872,7 @@ void main() {
       await tester.tap(find.text('To-dos'));
       await tester.pump();
       await tester.pump();
-      expect(find.byType(NotesBulder), findsOneWidget);
+      expect(find.byType(NoteCard), findsOneWidget);
       expect(find.text('Groceries'), findsOneWidget);
     });
 
@@ -895,14 +895,14 @@ void main() {
       await tester.enterText(find.byType(TextField), 'rocket');
       await tester.pump();
       await tester.pump();
-      expect(find.byType(NotesBulder), findsOneWidget);
+      expect(find.byType(NoteCard), findsOneWidget);
       expect(find.text('Ideas'), findsOneWidget);
       expect(find.byTooltip('Clear search'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pump();
       await tester.pump();
-      expect(find.byType(NotesBulder), findsNWidgets(3));
+      expect(find.byType(NoteCard), findsNWidgets(3));
       expect(find.byTooltip('Clear search'), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -919,7 +919,7 @@ void main() {
         expect(_newNote, findsOneWidget);
         expect(_searchButton, findsOneWidget);
 
-        await tester.longPress(find.byType(NotesBulder).first);
+        await tester.longPress(find.byType(NoteCard).first);
         // The add menu slides out with the Scaffold's own animation.
         await tester.pumpAndSettle();
 
@@ -935,7 +935,7 @@ void main() {
 
     testWidgets('cancel ends it', (tester) async {
       await _open(tester, _source());
-      await tester.longPress(find.byType(NotesBulder).first);
+      await tester.longPress(find.byType(NoteCard).first);
       await tester.pump();
       await tester.pump();
 
@@ -952,7 +952,7 @@ void main() {
     ) async {
       final source = _source();
       await _open(tester, source);
-      await tester.longPress(find.byType(NotesBulder).first);
+      await tester.longPress(find.byType(NoteCard).first);
       await tester.pump();
       await tester.pump();
 
@@ -962,7 +962,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(source.deletedIds, hasLength(1));
-      expect(find.byType(NotesBulder), findsNWidgets(2));
+      expect(find.byType(NoteCard), findsNWidgets(2));
       expect(find.text('Note moved to the Recycle Bin'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3)); // let the snack bar go
     });
@@ -1016,11 +1016,11 @@ void main() {
       source.byId('b')!.pinned = true;
       await _open(tester, source);
       final featured = find.byWidgetPredicate(
-        (widget) => widget is NotesBulder && widget.featured,
+        (widget) => widget is NoteCard && widget.featured,
       );
       expect(featured, findsOneWidget);
-      expect(tester.widget<NotesBulder>(featured).note.id, 'b');
-      expect(find.byType(NotesBulder), findsNWidgets(3));
+      expect(tester.widget<NoteCard>(featured).note.id, 'b');
+      expect(find.byType(NoteCard), findsNWidgets(3));
       expect(
         tester.getSize(featured).width,
         greaterThan(
@@ -1085,7 +1085,7 @@ void main() {
           tester.getRect(find.byKey(const ValueKey('mascot-character')));
       expect(search.bottom, lessThanOrEqualTo(mascot.top));
       expect(
-        tester.getSize(find.byType(NotesBulder).first).width,
+        tester.getSize(find.byType(NoteCard).first).width,
         greaterThan(270),
       );
     });
@@ -1124,7 +1124,7 @@ void main() {
 
         var cardRebuilds = 0;
         debugOnRebuildDirtyWidget = (element, builtOnce) {
-          if (element.widget is NotesBulder) cardRebuilds++;
+          if (element.widget is NoteCard) cardRebuilds++;
         };
         addTearDown(() => debugOnRebuildDirtyWidget = null);
 
@@ -1159,7 +1159,7 @@ void main() {
       void mark(String name) => counts[name] = (counts[name] ?? 0) + 1;
       debugOnRebuildDirtyWidget = (element, builtOnce) {
         final widget = element.widget;
-        if (widget is NotesBulder) mark('cards');
+        if (widget is NoteCard) mark('cards');
         if (widget is StatusStrip &&
             widget.key == const ValueKey('notes-usage')) {
           mark('usage');

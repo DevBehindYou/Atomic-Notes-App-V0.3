@@ -2,7 +2,7 @@ import 'package:atomic_notes/api/sync_envelope.dart';
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'notes_editor_page_test.dart' show openEditor;
@@ -85,7 +85,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(note.toMap()['important'], isTrue);
   });
-  testWidgets('important card uses inverse surface with readable contrast in light and dark',
+  testWidgets(
+      'important card uses inverse surface with readable contrast in light and dark',
       (tester) async {
     double contrast(Color a, Color b) {
       final x = a.computeLuminance(), y = b.computeLuminance();
@@ -107,7 +108,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           theme: theme,
           home: Scaffold(
-              body: NotesBulder(
+              body: NoteCard(
             note: note,
             selected: false,
             selectionMode: false,
@@ -118,12 +119,14 @@ void main() {
       await tester.pumpAndSettle();
       final card = tester.widget<DecoratedBox>(find
           .descendant(
-              of: find.byType(NotesBulder), matching: find.byType(DecoratedBox))
+              of: find.byType(NoteCard), matching: find.byType(DecoratedBox))
           .first);
       final bg = (card.decoration as BoxDecoration).color!;
       expect(bg, c.inverseSurface, reason: entry.key);
-      final titleColor = tester.widget<Text>(find.text('Important note')).style!.color!;
-      final bodyColor = tester.widget<Text>(find.text('Keep this readable')).style!.color!;
+      final titleColor =
+          tester.widget<Text>(find.text('Important note')).style!.color!;
+      final bodyColor =
+          tester.widget<Text>(find.text('Keep this readable')).style!.color!;
       expect(titleColor, c.importantTitle, reason: entry.key);
       expect(bodyColor, c.onInverse, reason: entry.key);
       expect(contrast(titleColor, bg), greaterThanOrEqualTo(4.5),

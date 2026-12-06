@@ -16,7 +16,7 @@ import 'package:flutter/material.dart';
 /// A home note card (components spec, Note card; tokens, Note card colour
 /// variants). Keeps public callbacks and [NoteProjection] reuse while moving
 /// presentation onto `AtomicColors`, `AtomicType`, and `ChecklistRow`.
-class NotesBulder extends StatelessWidget {
+class NoteCard extends StatelessWidget {
   final Note note;
   final NoteProjection? projection;
   final bool selected;
@@ -28,7 +28,7 @@ class NotesBulder extends StatelessWidget {
   /// Ticking a checklist row straight from the card.
   final void Function(int index) onToggleItem;
 
-  const NotesBulder({
+  const NoteCard({
     required this.note,
     this.projection,
     required this.selected,
@@ -75,8 +75,7 @@ class NotesBulder extends StatelessWidget {
     final light = c.brightness == Brightness.light;
     final bool untitled = note.title.trim().isEmpty;
     final document = projection ?? NoteProjection.fromNote(note);
-    final mixedChecklist =
-        note.kind == NoteKind.text &&
+    final mixedChecklist = note.kind == NoteKind.text &&
         (document.hasChecklist || NoteDocument.hasRichContent(note));
 
     final Color background;

@@ -3,7 +3,7 @@ import 'package:atomic_notes/database/note_document.dart';
 import 'package:atomic_notes/page/home_page.dart';
 import 'package:atomic_notes/state/notes/notes_bloc.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +42,7 @@ void main() {
         home: BlocProvider.value(value: bloc, child: const HomePage())));
     await tester.pump();
     final card = find.byWidgetPredicate(
-        (widget) => widget is NotesBulder && widget.note.id == note.id);
+        (widget) => widget is NoteCard && widget.note.id == note.id);
     expect(card, findsOneWidget);
     expect(
         find.descendant(of: card, matching: find.textContaining('#Milestone')),
@@ -50,8 +50,7 @@ void main() {
     expect(find.text('Keep the body preview'), findsOneWidget);
     expect(find.text('Ship the release'), findsOneWidget);
     expect(
-        find.descendant(
-            of: card, matching: find.byIcon(AtomicIcons.pinFilled)),
+        find.descendant(of: card, matching: find.byIcon(AtomicIcons.pinFilled)),
         findsOneWidget);
     expect(
         find.descendant(

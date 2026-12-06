@@ -133,7 +133,7 @@ class _GuestWorkspacePageState extends State<GuestWorkspacePage> {
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => NotesCreaterPage(
+      builder: (_) => NotesEditorPage(
           note: draft,
           onDelete: existing ? () => deleted = true : null,
           // A guest note has no Recycle Bin: deleting removes it for good.
@@ -190,7 +190,7 @@ class _GuestWorkspacePageState extends State<GuestWorkspacePage> {
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => NotesCreaterPage(note: draft),
+      builder: (_) => NotesEditorPage(note: draft),
     );
     if (!mounted || saved != true) return;
     draft.touch();

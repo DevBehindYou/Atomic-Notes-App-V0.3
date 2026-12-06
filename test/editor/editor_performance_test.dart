@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../notes_editor_page_test.dart' show openEditor, field;
 
 Finder get _editorScaffold => find.descendant(
-    of: find.byType(NotesCreaterPage), matching: find.byType(Scaffold));
+    of: find.byType(NotesEditorPage), matching: find.byType(Scaffold));
 
 class _SignatureCountingNote extends Note {
   _SignatureCountingNote()
@@ -122,34 +122,38 @@ void main() {
           text: text, selection: TextSelection.collapsed(offset: text.length));
       await tester.pump();
       expect(
-          find.text(text == 'Original body' ? 'Saved on this device' : 'Unsaved changes'),
+          find.text(text == 'Original body'
+              ? 'Saved on this device'
+              : 'Unsaved changes'),
           findsOneWidget);
     }
     for (final title in ['Changed title', 'Title']) {
       await tester.enterText(field('note-title'), title);
       await tester.pump();
-      expect(find.text(title == 'Title' ? 'Saved on this device' : 'Unsaved changes'),
+      expect(
+          find.text(
+              title == 'Title' ? 'Saved on this device' : 'Unsaved changes'),
           findsOneWidget);
     }
     body.selection = const TextSelection(baseOffset: 0, extentOffset: 8);
     for (var i = 0; i < 2; i++) {
       body.toggleStyle(NoteTextStyle.underline);
       await tester.pump();
-      expect(
-          find.text(i == 1 ? 'Saved on this device' : 'Unsaved changes'), findsOneWidget);
+      expect(find.text(i == 1 ? 'Saved on this device' : 'Unsaved changes'),
+          findsOneWidget);
     }
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.byTooltip(i == 0 ? 'Pin note' : 'Unpin note'));
       await tester.pump();
-      expect(
-          find.text(i == 1 ? 'Saved on this device' : 'Unsaved changes'), findsOneWidget);
+      expect(find.text(i == 1 ? 'Saved on this device' : 'Unsaved changes'),
+          findsOneWidget);
     }
     for (var i = 0; i < 2; i++) {
       await tester
           .tap(find.byTooltip(i == 0 ? 'Mark important' : 'Unmark important'));
       await tester.pump();
-      expect(
-          find.text(i == 1 ? 'Saved on this device' : 'Unsaved changes'), findsOneWidget);
+      expect(find.text(i == 1 ? 'Saved on this device' : 'Unsaved changes'),
+          findsOneWidget);
     }
     // ignore: avoid_print
     print(
@@ -159,7 +163,7 @@ void main() {
     await tester.tap(find.byTooltip('Back to notes'));
     await tester.pumpAndSettle();
     expect(find.text('Save your changes?'), findsNothing);
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets('legacy todo and mixed dirty state clears after reverting text',
@@ -190,7 +194,7 @@ void main() {
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
       expect(find.text('Save your changes?'), findsNothing);
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(note.toMap(), before);
     }
   });
@@ -306,7 +310,7 @@ void main() {
     await tester.tap(find.byTooltip('Add text line'));
     await tester.pumpAndSettle();
 
-    final page = find.byType(NotesCreaterPage);
+    final page = find.byType(NotesEditorPage);
     final keys = <Key>{
       for (final widget in tester.widgetList(find.descendant(
           of: page, matching: find.byWidgetPredicate((w) => w.key != null))))
@@ -336,7 +340,7 @@ void main() {
           (w) => w is EditableText && identical(w.controller, line)));
       final lineKeys = <Key>[];
       element.visitAncestorElements((ancestor) {
-        if (ancestor.widget is NotesCreaterPage) return false;
+        if (ancestor.widget is NotesEditorPage) return false;
         final key = ancestor.widget.key;
         if (key != null && key == probe && probe == key) lineKeys.add(key);
         return true;

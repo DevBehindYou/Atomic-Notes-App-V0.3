@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:atomic_notes/page/endpage/edit_profile_page.dart';
 import 'package:atomic_notes/profile/profile_store.dart';
 import 'package:atomic_notes/state/profile/profile_cubit.dart';
-import 'package:atomic_notes/utility/component/avatar_picker_dialog.dart';
+import 'package:atomic_notes/ui/overlays/avatar_picker_sheet.dart';
 import 'package:atomic_notes/utility/component/profile_avatar.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +34,7 @@ Future<void> _openPicker(WidgetTester tester) async {
         builder: (context) => Scaffold(
           body: Center(
             child: TextButton(
-              onPressed: () => AvatarPickerDialog.show(context),
+              onPressed: () => AvatarPickerSheet.show(context),
               child: const Text('open'),
             ),
           ),
@@ -131,7 +131,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(ProfileStore.instance.avatarAsset, Avatars.all[5]);
-      expect(find.byType(AvatarPickerDialog), findsNothing);
+      expect(find.byType(AvatarPickerSheet), findsNothing);
     });
 
     testWidgets('marks the current avatar and can go back to the default',
@@ -145,13 +145,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(ProfileStore.instance.avatarAsset, Avatars.defaultAsset);
-      expect(find.byType(AvatarPickerDialog), findsNothing);
+      expect(find.byType(AvatarPickerSheet), findsNothing);
     });
   });
 
   testWidgets('the avatar widget follows the store', (tester) async {
     _phone(tester);
-    await tester.pumpWidget(_app(const Scaffold(body: ProfileAvatar(size: 64))));
+    await tester
+        .pumpWidget(_app(const Scaffold(body: ProfileAvatar(size: 64))));
     String shown() =>
         (tester.widget<Image>(find.byType(Image)).image as AssetImage)
             .assetName;
@@ -225,7 +226,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('profile-photo')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AvatarPickerDialog), findsOneWidget);
+      expect(find.byType(AvatarPickerSheet), findsOneWidget);
     });
   });
 }

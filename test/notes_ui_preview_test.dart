@@ -61,7 +61,8 @@ void main() {
     for (final family in ['Figtree', 'JetBrainsMono', 'AtomicIcons']) {
       await (FontLoader(
         family,
-      )..addFont(rootBundle.load('assets/fonts/$family${family == 'AtomicIcons' ? '.ttf' : '-Regular.ttf'}')))
+      )..addFont(rootBundle.load(
+              'assets/fonts/$family${family == 'AtomicIcons' ? '.ttf' : '-Regular.ttf'}')))
           .load();
     }
   });
@@ -164,7 +165,7 @@ void main() {
           ),
           home: homeScene
               ? (scene == 'cloud-busy' ? cloudBusyHome() : notesHome())
-              : NotesCreaterPage(note: scene == 'text' ? featured : checklist),
+              : NotesEditorPage(note: scene == 'text' ? featured : checklist),
         ),
       );
       await tester.pumpAndSettle();

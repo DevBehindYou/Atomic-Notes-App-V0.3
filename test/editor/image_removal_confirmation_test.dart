@@ -57,7 +57,7 @@ Future<void> _open(WidgetTester tester, Note note,
                 onPressed: () => showDialog<void>(
                     context: context,
                     barrierDismissible: false,
-                    builder: (_) => NotesCreaterPage(note: note)),
+                    builder: (_) => NotesEditorPage(note: note)),
                 child: const Text('Open'),
               ),
             )),
@@ -68,7 +68,8 @@ Future<void> _open(WidgetTester tester, Note note,
 
 Finder get _remove => find.byTooltip('Remove image').first;
 Finder get _confirm => find.widgetWithText(AtomicButton, 'Remove image');
-Finder get _dialog => find.byWidgetPredicate((widget) => widget is AtomicDialog);
+Finder get _dialog =>
+    find.byWidgetPredicate((widget) => widget is AtomicDialog);
 
 /// The tap handler of the control with [tooltip].
 VoidCallback _onTap(WidgetTester tester, Finder tooltip) => tester
@@ -82,7 +83,7 @@ Future<void> _requestRemoval(WidgetTester tester) async {
     await tester.scrollUntilVisible(candidates, 100,
         scrollable: find
             .descendant(
-                of: find.byType(NotesCreaterPage),
+                of: find.byType(NotesEditorPage),
                 matching: find.byType(Scrollable))
             .first);
   }

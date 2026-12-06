@@ -21,8 +21,8 @@ import 'package:local_auth/local_auth.dart';
 /// stored after the device check passes; the screenshot block is only stored
 /// after the platform applies it, and the window flag is kept in agreement
 /// with what is stored (see [_ScreenProtectionSync]).
-class BiomPage extends StatefulWidget {
-  const BiomPage({super.key, this.auth, this.openAuthBox});
+class BioAuthPage extends StatefulWidget {
+  const BioAuthPage({super.key, this.auth, this.openAuthBox});
 
   /// The device check. Defaults to the real [LocalAuthentication].
   final LocalAuthentication? auth;
@@ -56,7 +56,7 @@ class BiomPage extends StatefulWidget {
       'your saved choice again.';
 
   @override
-  State<BiomPage> createState() => _BiomPageState();
+  State<BioAuthPage> createState() => _BioAuthPageState();
 }
 
 /// How a screenshot change or retry ended.
@@ -172,7 +172,7 @@ class _ScreenProtectionSync extends ChangeNotifier {
   }
 }
 
-class _BiomPageState extends State<BiomPage> {
+class _BioAuthPageState extends State<BioAuthPage> {
   // Plain nullable, NOT `late final`: this is assigned from an async callback
   // that can lose the race against dispose(), and reading an unassigned
   // `late final` throws LateInitializationError.
@@ -362,7 +362,7 @@ class _BiomPageState extends State<BiomPage> {
               ValueListenableBuilder<bool>(
                 valueListenable: _titleAway,
                 builder: (context, away, _) =>
-                    AtomicPageHeader(title: BiomPage.title, showTitle: away),
+                    AtomicPageHeader(title: BioAuthPage.title, showTitle: away),
               ),
               Expanded(
                 child: ListView(
@@ -370,7 +370,8 @@ class _BiomPageState extends State<BiomPage> {
                   padding: EdgeInsets.fromLTRB(margin, 0, margin,
                       AtomicSpace.x8 + MediaQuery.paddingOf(context).bottom),
                   children: [
-                    const Entrance(index: 0, child: PageTitle(BiomPage.title)),
+                    const Entrance(
+                        index: 0, child: PageTitle(BioAuthPage.title)),
                     const SizedBox(height: AtomicSpace.x2),
                     Entrance(
                       index: 1,
@@ -380,10 +381,10 @@ class _BiomPageState extends State<BiomPage> {
                           SettingsRow.toggle(
                             key: const ValueKey('security-biometric'),
                             icon: AtomicIcons.fingerprint,
-                            title: BiomPage.biometricTitle,
+                            title: BioAuthPage.biometricTitle,
                             caption: _supportState
-                                ? BiomPage.biometricCaption
-                                : BiomPage.biometricUnsupported,
+                                ? BioAuthPage.biometricCaption
+                                : BioAuthPage.biometricUnsupported,
                             value: isAuthOn,
                             // Off while the box opens, while a change is in
                             // progress, and on a device without support.
@@ -400,8 +401,8 @@ class _BiomPageState extends State<BiomPage> {
                       child: AtomicBanner(
                         tone: BannerTone.info,
                         icon: AtomicIcons.infoCircle,
-                        title: BiomPage.requirementsTitle,
-                        body: BiomPage.requirementsBody,
+                        title: BioAuthPage.requirementsTitle,
+                        body: BioAuthPage.requirementsBody,
                       ),
                     ),
                     const SizedBox(height: AtomicSpace.x6),
@@ -413,10 +414,10 @@ class _BiomPageState extends State<BiomPage> {
                           SettingsRow.toggle(
                             key: const ValueKey('security-screenshots'),
                             icon: AtomicIcons.eyeOff,
-                            title: BiomPage.screenshotTitle,
+                            title: BioAuthPage.screenshotTitle,
                             caption: screenUnconfirmed
-                                ? BiomPage.screenshotUnconfirmed
-                                : BiomPage.screenshotCaption,
+                                ? BioAuthPage.screenshotUnconfirmed
+                                : BioAuthPage.screenshotCaption,
                             // On only when the block is saved and confirmed:
                             // never while a change runs or the flag is
                             // unconfirmed.

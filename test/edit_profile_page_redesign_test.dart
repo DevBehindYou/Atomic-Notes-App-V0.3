@@ -11,7 +11,7 @@ import 'package:atomic_notes/profile/profile_store.dart';
 import 'package:atomic_notes/state/profile/profile_cubit.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/ui/buttons/atomic_button.dart';
-import 'package:atomic_notes/utility/component/avatar_picker_dialog.dart';
+import 'package:atomic_notes/ui/overlays/avatar_picker_sheet.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -376,7 +376,8 @@ void main() {
         .controller
         .text;
 
-    testWidgets('a returned rejection shows the existing error, keeps the '
+    testWidgets(
+        'a returned rejection shows the existing error, keeps the '
         'draft and releases the button', (tester) async {
       final a = await _open(tester);
       a.updateGate = Completer<UsernameUpdateOutcome>();
@@ -440,7 +441,8 @@ void main() {
       expect(tester.widget<AtomicButton>(_save).busy, isFalse);
     });
 
-    testWidgets('saved on the Server but not cached: no failure is claimed, '
+    testWidgets(
+        'saved on the Server but not cached: no failure is claimed, '
         'and a refresh that shows the name ends editing', (tester) async {
       final a = await _open(tester);
       a.updateGate = Completer<UsernameUpdateOutcome>();
@@ -460,7 +462,8 @@ void main() {
       expect(find.text('@grace'), findsWidgets);
     });
 
-    testWidgets('saved on the Server but not cached: a refresh that still '
+    testWidgets(
+        'saved on the Server but not cached: a refresh that still '
         'shows the old name keeps the draft for a retry', (tester) async {
       final a = await _open(tester);
       a.updateGate = Completer<UsernameUpdateOutcome>();
@@ -486,7 +489,8 @@ void main() {
     });
 
     for (final outcome in UsernameUpdateOutcome.values) {
-      testWidgets('leaving while the update is in flight (${outcome.name}) '
+      testWidgets(
+          'leaving while the update is in flight (${outcome.name}) '
           'is quiet', (tester) async {
         final a = await _open(tester);
         a.updateGate = Completer<UsernameUpdateOutcome>();
@@ -514,7 +518,7 @@ void main() {
       expect(find.bySemanticsLabel('Change profile photo'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('profile-photo')));
       await tester.pumpAndSettle();
-      expect(find.byType(AvatarPickerDialog), findsOneWidget);
+      expect(find.byType(AvatarPickerSheet), findsOneWidget);
     });
 
     testWidgets('the named back button leaves the page', (tester) async {

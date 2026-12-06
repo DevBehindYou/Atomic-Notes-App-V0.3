@@ -43,7 +43,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(note.body, _words(count));
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
     });
   }
 
@@ -59,7 +59,7 @@ void main() {
     expect(find.text('3000 MAX'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pump();
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(find.text(_newLimitMessage), findsWidgets);
     expect(tester.widget<TextField>(field('note-body')).controller!.text, body);
     expect(note.body, isEmpty);
@@ -91,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(find.text(_newLimitMessage), findsWidgets);
     expect(note.toMap(), before);
     expect(tester.widget<TextField>(field('note-body')).controller!.text,
@@ -118,7 +118,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(find.text(_newLimitMessage), findsWidgets);
     expect(controller.text, text);
     expect(controller.selection, selection);
@@ -137,10 +137,10 @@ void main() {
       await tester.pump();
       if (current <= 3002) {
         await tester.pumpAndSettle();
-        expect(find.byType(NotesCreaterPage), findsNothing);
+        expect(find.byType(NotesEditorPage), findsNothing);
         expect(note.body, _words(current));
       } else {
-        expect(find.byType(NotesCreaterPage), findsOneWidget);
+        expect(find.byType(NotesEditorPage), findsOneWidget);
         expect(find.textContaining('up to 3002 words'), findsWidgets);
         expect(note.body, _words(3002));
         expect(tester.widget<TextField>(field('note-body')).controller!.text,
@@ -163,7 +163,7 @@ void main() {
                     onPressed: () => showDialog<bool>(
                         context: context,
                         builder: (_) =>
-                            NotesCreaterPage(note: note, speechInput: speech)),
+                            NotesEditorPage(note: note, speechInput: speech)),
                     child: const Text('Open'))))));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
@@ -181,7 +181,7 @@ void main() {
     final cancellations = speech.cancels;
     await tester.tap(find.text('Done'));
     await tester.pump();
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(find.text(_newLimitMessage), findsWidgets);
     expect(speech.cancels, greaterThan(cancellations));
     speech.result!('late result', true);

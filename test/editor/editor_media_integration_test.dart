@@ -116,7 +116,7 @@ Future<void> _open(
                   onPressed: () => showDialog<bool>(
                       context: context,
                       barrierDismissible: false,
-                      builder: (_) => NotesCreaterPage(
+                      builder: (_) => NotesEditorPage(
                           note: note,
                           imageInput: images ?? _ImageInput(),
                           speechInput: speech ?? _SpeechInput(),
@@ -396,7 +396,7 @@ void main() {
     await _action(tester, 'Back to notes');
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
     expect(note.body, 'Original');
     expect(NoteDocument.fromNote(note).lines.where((l) => l.isImage), isEmpty);
   });
@@ -592,7 +592,7 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(note.body, 'Before fast final');
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -741,6 +741,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(deletes, 1);
     expect(note.toMap(), original);
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 }

@@ -141,7 +141,7 @@ void main() {
           cache.currentSizeBytes, lessThanOrEqualTo(boxWidth * boxHeight * 4));
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(cache.liveImageCount, 0);
       expect(cache.currentSize, 0);
       expect(cache.currentSizeBytes, 0);
@@ -183,7 +183,7 @@ void main() {
     final before = note.toMap();
     _plainView(tester);
     await tester.pumpWidget(MaterialApp(
-        home: NotesCreaterPage(note: note, imageInput: _ImageInput(jpeg))));
+        home: NotesEditorPage(note: note, imageInput: _ImageInput(jpeg))));
     await tester.pumpAndSettle();
     final provider = _thumbnail(tester, _images.first);
     final key = await _key(provider);
@@ -215,7 +215,7 @@ void main() {
     final note = _note(_jpeg(120, 80));
     final before = note.toMap();
     await openEditor(tester, note);
-    final editorContext = tester.element(find.byType(NotesCreaterPage));
+    final editorContext = tester.element(find.byType(NotesEditorPage));
     final editorRoute = ModalRoute.of(editorContext)!;
     final navigator = Navigator.of(editorContext);
     final thumbnail = _thumbnail(tester, _images);
@@ -231,7 +231,7 @@ void main() {
     final thumbnailKey = await _key(thumbnail);
     navigator.removeRoute(editorRoute);
     await tester.pumpAndSettle();
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
     expect(find.byType(NoteImageViewer), findsOneWidget);
     expect(_status(thumbnailKey).untracked, isTrue,
         reason: 'the closed editor released its thumbnail');

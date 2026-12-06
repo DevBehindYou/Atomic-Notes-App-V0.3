@@ -59,7 +59,7 @@ Future<void> _open(
           onPressed: () => showDialog<bool>(
             context: context,
             barrierDismissible: false,
-            builder: (_) => NotesCreaterPage(note: note),
+            builder: (_) => NotesEditorPage(note: note),
           ),
           child: const Text('Open'),
         ),

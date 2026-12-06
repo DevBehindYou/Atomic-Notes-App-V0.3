@@ -32,7 +32,7 @@ Future<void> openEditor(
             onPressed: () => showDialog<bool>(
               context: context,
               barrierDismissible: false,
-              builder: (_) => NotesCreaterPage(note: note),
+              builder: (_) => NotesEditorPage(note: note),
             ),
             child: const Text('Open'),
           ),
@@ -82,7 +82,7 @@ void main() {
     expect(note.title, 'Morning');
     expect(note.body, 'Three things to protect');
     expect(note.pinned, isTrue);
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets('editor_cancel_preserves_original', (tester) async {
@@ -104,7 +104,7 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(note.toMap(), before);
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets('editor_system_back_save', (tester) async {
@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(note.body, 'Keep this draft');
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets('checklist button adds after current text without converting it',
@@ -140,7 +140,11 @@ void main() {
     expect(NoteDocument.isEncoded(note), isTrue);
     expect(note.body, 'First\n- [x] Task\nSecond');
     await openEditor(tester, note);
-    expect(tester.widget<AtomicCheckbox>(find.byType(AtomicCheckbox).first).checked, isTrue);
+    expect(
+        tester
+            .widget<AtomicCheckbox>(find.byType(AtomicCheckbox).first)
+            .checked,
+        isTrue);
     expect(
         tester.widget<TextField>(field('note-body')).controller!.text, 'First');
     expect(tester.widget<TextField>(field('note-text-2')).controller!.text,
@@ -319,7 +323,7 @@ void main() {
     await tester.tap(find.byTooltip('Back to notes'));
     await tester.pumpAndSettle();
     expect(find.text('Save your changes?'), findsNothing);
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets('editor_repeated_back_opens_one_prompt', (tester) async {
@@ -339,7 +343,7 @@ void main() {
     expect(find.text('Save your changes?'), findsOneWidget);
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
     expect(note.isEmpty, isTrue);
   });
 }

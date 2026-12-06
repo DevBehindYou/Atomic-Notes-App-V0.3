@@ -182,7 +182,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               '/cloudnotes': (context) => const CloudNotesPage(),
               '/recyclebin': (context) => const RecycleBinPage(),
               '/cloudsyncpage': (context) => const CloudSyncPage(),
-              '/biompage': (context) => const BiomPage(),
+              '/biompage': (context) => const BioAuthPage(),
               '/encryptionpage': (context) => const EncryptionPage(),
               '/energypage': (context) => const EnergyPage(),
               '/usersessions': (context) => const UserSessionsPage(),

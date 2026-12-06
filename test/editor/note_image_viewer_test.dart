@@ -64,7 +64,7 @@ Future<void> _open(WidgetTester tester, Note note,
           onPressed: () => showDialog<void>(
               context: context,
               barrierDismissible: false,
-              builder: (_) => NotesCreaterPage(
+              builder: (_) => NotesEditorPage(
                   note: note, speechInput: speech ?? _Speech())),
           child: const Text('Open'),
         ),
@@ -81,7 +81,7 @@ Future<void> _view(WidgetTester tester) async {
     await tester.scrollUntilVisible(opener, 120,
         scrollable: find
             .descendant(
-                of: find.byType(NotesCreaterPage),
+                of: find.byType(NotesEditorPage),
                 matching: find.byType(Scrollable))
             .first);
   }
@@ -224,7 +224,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(_fullImage, findsNothing);
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
   });
 
   testWidgets('decode failure keeps accessible Close available',

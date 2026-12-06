@@ -7,8 +7,8 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 /// Loading placeholder. Mirrors the real note card's structure — card surface,
 /// metadata bar, divider, title bar, body lines — so nothing shifts when the
 /// data arrives.
-class Skeliton extends StatelessWidget {
-  const Skeliton({super.key});
+class NoteSkeleton extends StatelessWidget {
+  const NoteSkeleton({super.key});
 
   // Kept in sync with home_page.dart's _responsiveColumnCount so the
   // loading skeleton doesn't visibly reflow into a different column

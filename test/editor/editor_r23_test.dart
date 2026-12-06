@@ -39,7 +39,7 @@ Future<void> _openGuestNote(WidgetTester tester, _GuestMemory notes) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _openEditor(WidgetTester tester, NotesCreaterPage page,
+Future<void> _openEditor(WidgetTester tester, NotesEditorPage page,
     {Size size = const Size(390, 844), double keyboard = 0}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -107,7 +107,7 @@ void main() {
       var deletes = 0;
       await _openEditor(
           tester,
-          NotesCreaterPage(
+          NotesEditorPage(
               note: Note(id: 'signed-in', title: 'Saved', body: 'Body'),
               onDelete: () => deletes++));
       await tester.tap(find.byTooltip('More actions'));
@@ -139,7 +139,7 @@ void main() {
       testWidgets(
           'inset $inset: no overflow; title, Done and actions reachable',
           (tester) async {
-        await _openEditor(tester, NotesCreaterPage(note: Note.create()),
+        await _openEditor(tester, NotesEditorPage(note: Note.create()),
             size: const Size(640, 360), keyboard: inset);
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey('note-title')).hitTestable(),
@@ -161,7 +161,7 @@ void main() {
     testWidgets('the edited draft is kept and saved in the tight layout',
         (tester) async {
       final note = Note.create();
-      await _openEditor(tester, NotesCreaterPage(note: note),
+      await _openEditor(tester, NotesEditorPage(note: note),
           size: const Size(640, 360), keyboard: 222);
 
       await tester.enterText(find.byKey(const ValueKey('note-title')), 'Trip');
@@ -182,7 +182,7 @@ void main() {
     });
 
     testWidgets('a portrait phone keeps the header', (tester) async {
-      await _openEditor(tester, NotesCreaterPage(note: Note.create()),
+      await _openEditor(tester, NotesEditorPage(note: Note.create()),
           size: const Size(390, 844), keyboard: 300);
       expect(tester.takeException(), isNull);
       // Header row present: Back sits above the title, not in the toolbar.
