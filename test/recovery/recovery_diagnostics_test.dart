@@ -3,6 +3,9 @@ import 'dart:convert';
 
 import 'package:atomic_notes/recovery/record_integrity.dart';
 import 'package:atomic_notes/recovery/recovery_diagnostics.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_theme.dart';
+import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -288,5 +291,49 @@ void main() {
       expect(find.byKey(const ValueKey('recovery-action-vault_locked')),
           findsOneWidget);
     });
+
+    for (final entry in {
+      'light': (AtomicTheme.light, AtomicColors.light),
+      'dark': (AtomicTheme.dark, AtomicColors.dark),
+    }.entries) {
+      testWidgets('panel uses ${entry.key} Atomic tokens and dangerText',
+          (tester) async {
+        final (theme, colors) = entry.value;
+        await tester.pumpWidget(MaterialApp(
+            theme: theme,
+            home: Scaffold(
+                body: RecoveryStatusPanel(
+                    facts: const RecoveryFacts(), onAction: (_) async {}))));
+        final okText = tester
+            .widget<Text>(find.byKey(const ValueKey('recovery-status-ok')));
+        expect(okText.style?.fontFamily, 'Figtree');
+        expect(okText.style?.color, colors.textPrimary);
+
+        await tester.pumpWidget(MaterialApp(
+            theme: theme,
+            home: Scaffold(
+                body: SingleChildScrollView(
+                    child: RecoveryStatusPanel(
+                        facts: const RecoveryFacts(vaultLocked: true),
+                        onAction: (_) async =>
+                            throw StateError('unlock failed'))))));
+        final padding = tester.widget<Padding>(
+            find.byKey(const ValueKey('recovery-issue-vault_locked')));
+        expect(padding.padding, const EdgeInsets.only(bottom: AtomicSpace.x2));
+        final issueText = tester.widget<Text>(find.text(
+            RecoveryDiagnostics.diagnose(const RecoveryFacts(vaultLocked: true))
+                .single
+                .message));
+        expect(issueText.style?.color, colors.textPrimary);
+
+        await tester
+            .tap(find.byKey(const ValueKey('recovery-action-vault_locked')));
+        await tester.pumpAndSettle();
+        final failedText = tester.widget<Text>(
+            find.byKey(const ValueKey('recovery-failed-vault_locked')));
+        expect(failedText.style?.color, colors.dangerText);
+        expect(failedText.style?.color, isNot(const Color(0xFFBA1A1A)));
+      });
+    }
   });
 }
