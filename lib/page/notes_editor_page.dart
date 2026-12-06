@@ -34,8 +34,8 @@ import 'package:flutter/services.dart';
 /// result. It closes once, on success; on failure the draft stays editable
 /// with Retry, Edit and Discard. Without it, Done copies the fields into
 /// [note] and closes with `true` for the caller to save.
-class NotesCreaterPage extends StatefulWidget {
-  const NotesCreaterPage(
+class NotesEditorPage extends StatefulWidget {
+  const NotesEditorPage(
       {required this.note,
       this.onDelete,
       this.deletePermanently = false,
@@ -55,10 +55,10 @@ class NotesCreaterPage extends StatefulWidget {
   final Note note;
 
   @override
-  State<NotesCreaterPage> createState() => _NotesCreaterPageState();
+  State<NotesEditorPage> createState() => _NotesEditorPageState();
 }
 
-class _NotesCreaterPageState extends State<NotesCreaterPage>
+class _NotesEditorPageState extends State<NotesEditorPage>
     with WidgetsBindingObserver {
   late final Note _draft;
   late final TextEditingController _title;
@@ -305,7 +305,7 @@ class _NotesCreaterPageState extends State<NotesCreaterPage>
     route.navigator?.pop(result);
   }
 
-  /// Saves one snapshot through [NotesCreaterPage.onSave] and acts on that
+  /// Saves one snapshot through [NotesEditorPage.onSave] and acts on that
   /// attempt's result only.
   Future<void> _submit(Note snapshot) async {
     final attempt = Object();
@@ -580,7 +580,7 @@ class _NotesCreaterPageState extends State<NotesCreaterPage>
   }
 
   /// The "…" menu: Copy note, and Move to Recycle Bin or Delete permanently
-  /// (a saved note, per [NotesCreaterPage.deletePermanently]) or Discard
+  /// (a saved note, per [NotesEditorPage.deletePermanently]) or Discard
   /// note (a new one). Delete keeps its own confirmation.
   Future<void> _showActions() async {
     if (_locked) return;

@@ -31,7 +31,7 @@ import 'package:atomic_notes/ui/feedback/status_strip.dart';
 import 'package:atomic_notes/ui/headers/selection_bar.dart';
 import 'package:atomic_notes/ui/mascot/mascot_stage.dart';
 import 'package:atomic_notes/utility/component/atomic_brand.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -181,7 +181,7 @@ Future<void> _tapChip(WidgetTester tester, Finder chip) async {
 }
 
 List<String> _cardIds(WidgetTester tester) => tester
-    .widgetList<NotesBulder>(find.byType(NotesBulder))
+    .widgetList<NoteCard>(find.byType(NoteCard))
     .map((card) => card.note.id)
     .toList();
 
@@ -442,8 +442,7 @@ void main() {
       expect(bloc.state.selected, isEmpty);
       expect(bloc.state.query, 'rocket');
       expect(find.byType(SelectionBar), findsNothing);
-      expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           'rocket');
       expect(_cardIds(tester), ['b']);
       expect(find.text(_exitHint), findsNothing);
@@ -484,7 +483,7 @@ void main() {
       await _back(tester);
       expect(bloc.state.query, isEmpty);
       expect(find.byType(TextField), findsNothing);
-      expect(find.byType(NotesBulder), findsNWidgets(3));
+      expect(find.byType(NoteCard), findsNWidgets(3));
       expect(find.text(_exitHint), findsNothing);
       expect(calls, isNot(contains(_exit)));
     });
@@ -556,8 +555,7 @@ void main() {
       await _back(tester);
       expect(find.text('stub settings'), findsNothing);
       expect(bloc.state.query, 'rocket');
-      expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           'rocket');
       expect(find.text(_exitHint), findsNothing);
 
@@ -596,9 +594,9 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('b')));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       await _back(tester);
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(bloc.state.query, 'rocket');
       expect(find.text(_exitHint), findsNothing);
       await _back(tester);
@@ -635,7 +633,7 @@ void main() {
       expect(bloc.state.query, isEmpty);
       expect(find.byType(TextField), findsNothing);
       expect(_title, findsOneWidget);
-      expect(find.byType(NotesBulder), findsNWidgets(3));
+      expect(find.byType(NoteCard), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });
 
@@ -832,7 +830,7 @@ void main() {
       await tester.tap(find.byType(AtomicFab));
       await tester.pump();
       expect(find.textContaining("You've reached 3 notes"), findsOneWidget);
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -1016,7 +1014,7 @@ void main() {
       await _home(tester, source);
       await _settle(tester);
       final featured = find.byWidgetPredicate(
-          (w) => w is NotesBulder && w.featured && w.note.id == 'b');
+          (w) => w is NoteCard && w.featured && w.note.id == 'b');
       expect(featured, findsOneWidget);
       final a = tester.getRect(find.byKey(const ValueKey('a')));
       final c = tester.getRect(find.byKey(const ValueKey('c')));
@@ -1090,7 +1088,7 @@ void main() {
       expect(bloc.state.type, NoteTypeFilter.all);
       expect(find.byType(TextField), findsNothing);
       expect(_title, findsOneWidget);
-      expect(find.byType(NotesBulder), findsNWidgets(5));
+      expect(find.byType(NoteCard), findsNWidgets(5));
     });
   });
 
@@ -1252,10 +1250,10 @@ void main() {
       await _tapChip(tester, _chip('#Work'));
       await tester.tap(find.byKey(const ValueKey('w1')));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(bloc.state.tag, 'Work');
       expect(_strip.hitTestable(), findsOneWidget);
       expect(_title, findsOneWidget);
@@ -1327,7 +1325,7 @@ void main() {
           expect(field.right, lessThanOrEqualTo(320));
           await tester.tap(find.text('Cancel'));
           await _settle(tester);
-          await tester.longPress(find.byType(NotesBulder).first);
+          await tester.longPress(find.byType(NoteCard).first);
           await _settle(tester);
           expect(find.byType(SelectionBar), findsOneWidget);
           expect(bloc.state.selecting, isTrue);
@@ -1352,7 +1350,7 @@ void main() {
           .widgetList<AtomicFilterChip>(find.byType(AtomicFilterChip))) {
         check(find.bySemanticsLabel('${chip.label}, ${chip.count}'));
       }
-      await tester.longPress(find.byType(NotesBulder).first);
+      await tester.longPress(find.byType(NoteCard).first);
       await _settle(tester);
       check(find.bySemanticsLabel('Cancel selection'));
       check(find.bySemanticsLabel('Select all'));

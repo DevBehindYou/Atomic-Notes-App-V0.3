@@ -5,7 +5,7 @@
 
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/note_quota.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,7 +19,7 @@ Widget _card(
   VoidCallback? onLongPress,
   void Function(int)? onToggleItem,
 }) =>
-    _wrap(NotesBulder(
+    _wrap(NoteCard(
       note: note,
       selected: selected,
       selectionMode: selectionMode,
@@ -124,7 +124,7 @@ void main() {
     });
   });
 
-  group('NotesBulder', () {
+  group('NoteCard', () {
     testWidgets('renders a text note preserving stored case', (tester) async {
       final note = Note.create()
         ..title = 'Shopping list'

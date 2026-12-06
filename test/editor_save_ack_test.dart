@@ -102,7 +102,7 @@ class _Home {
   Future<void> editTitle(WidgetTester tester, String title) async {
     await tester.tap(find.text('Original'));
     await tester.pumpAndSettle();
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('note-title')), title);
     await tester.pump();
   }
@@ -119,18 +119,18 @@ void main() {
       await home.editTitle(tester, 'Edited');
       await tester.tap(find.text('Done'));
       await tester.pump();
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       expect(find.text('Saving…'), findsOneWidget);
       await tester.tap(find.text('Saving…'), warnIfMissed: false);
       await tester.tap(find.byTooltip('Back to notes'), warnIfMissed: false);
       await tester.pump();
       expect(home.source.attempts, 1, reason: 'no duplicate save');
-      expect(find.byType(NotesCreaterPage), findsOneWidget,
+      expect(find.byType(NotesEditorPage), findsOneWidget,
           reason: 'Back waits for the save');
       expect(home.source.byId('n1')!.title, 'Original');
       home.source.gate!.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.byId('n1')!.title, 'Edited');
       expect(home.source.attempts, 1);
       expect(home.blocErrors, isEmpty);
@@ -153,7 +153,7 @@ void main() {
       expect(home.source.byId('n1')!.title, 'Original');
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       expect(
           tester
               .widget<TextField>(find.byKey(const ValueKey('note-title')))
@@ -163,7 +163,7 @@ void main() {
       home.source.failure = null;
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.byId('n1')!.title, 'Edited');
       expect(home.source.attempts, 2);
       expect(home.blocErrors, isEmpty, reason: 'reported, not rethrown');
@@ -179,7 +179,7 @@ void main() {
       home.source.failure = null;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.byId('n1')!.title, 'Edited');
       expect(home.source.attempts, 2);
     });
@@ -194,7 +194,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.byId('n1')!.title, 'Original');
       expect(home.source.attempts, 1);
     });
@@ -243,7 +243,7 @@ void main() {
       await home.editTitle(tester, 'Edited');
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing,
+      expect(find.byType(NotesEditorPage), findsNothing,
           reason: 'the draft is not left on screen for another account');
       expect(find.text('Not saved'), findsNothing);
     });
@@ -262,7 +262,7 @@ void main() {
       expect(find.text('Retry'), findsNothing, reason: 'never re-save it');
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
     });
 
     testWidgets('a replaced note keeps the draft and offers Retry',
@@ -280,7 +280,7 @@ void main() {
       home.source.retire = null;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.attempts, 2);
     });
 
@@ -291,7 +291,7 @@ void main() {
       await home.editTitle(tester, 'Edited');
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.attempts, 0);
       expect(home.source.byId('n1')!.title, 'Original');
     });
@@ -315,10 +315,10 @@ void main() {
       await home.open(tester);
       await tester.tap(find.byTooltip('New note'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(find.text('Empty note discarded'), findsOneWidget);
       expect(home.source.attempts, 0);
     });
@@ -330,7 +330,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(home.source.attempts, 0);
     });
   });

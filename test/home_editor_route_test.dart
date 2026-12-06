@@ -2,7 +2,7 @@ import 'package:atomic_notes/page/home_page.dart';
 import 'package:atomic_notes/page/notes_editor_page.dart';
 import 'package:atomic_notes/state/notes/notes_bloc.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -71,13 +71,13 @@ Future<void> _back(WidgetTester tester) async {
   await _settle(tester);
 }
 
-final _editor = find.byType(NotesCreaterPage);
+final _editor = find.byType(NotesEditorPage);
 final _title = find.byKey(const ValueKey('note-title'));
 
 ModalRoute<Object?> _editorRoute(WidgetTester tester) =>
     // A page route is offstage for its first frame while heroes measure.
     ModalRoute.of(
-        tester.element(find.byType(NotesCreaterPage, skipOffstage: false)))!;
+        tester.element(find.byType(NotesEditorPage, skipOffstage: false)))!;
 
 void main() {
   testWidgets('a double tap on a card opens exactly one editor',
@@ -117,15 +117,15 @@ void main() {
     await _home(tester, source);
     // No pointer for the navigator to cancel: the call site itself must hold.
     void activate(String id) =>
-        tester.widget<NotesBulder>(find.byKey(ValueKey(id))).onTap();
+        tester.widget<NoteCard>(find.byKey(ValueKey(id))).onTap();
     activate('b');
     activate('c');
     await _settle(tester);
-    expect(find.byType(NotesCreaterPage, skipOffstage: false), findsOneWidget);
+    expect(find.byType(NotesEditorPage, skipOffstage: false), findsOneWidget);
     expect(find.descendant(of: _editor, matching: find.text('Ideas')),
         findsOneWidget);
     await _back(tester);
-    expect(find.byType(NotesCreaterPage, skipOffstage: false), findsNothing);
+    expect(find.byType(NotesEditorPage, skipOffstage: false), findsNothing);
     // Released on close: the next action opens again.
     activate('c');
     await _settle(tester);
@@ -145,7 +145,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     await tester.tapAt(other);
     await _settle(tester);
-    expect(find.byType(NotesCreaterPage, skipOffstage: false), findsOneWidget);
+    expect(find.byType(NotesEditorPage, skipOffstage: false), findsOneWidget);
     expect(find.descendant(of: _editor, matching: find.text('Ideas')),
         findsOneWidget);
     await _back(tester);

@@ -492,10 +492,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ideas'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(find.byType(HomePage), findsOneWidget);
       // The editor's Back is the editor's: the shell's exit hint never shows.
       expect(find.text('Press back again to exit'), findsNothing);
@@ -719,8 +719,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
 
-        tester.semantics
-            .longPress(find.semantics.byLabel('Sync now, syncing'));
+        tester.semantics.longPress(find.semantics.byLabel('Sync now, syncing'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         expect(find.byKey(const ValueKey('energy-popup')), findsOneWidget);
@@ -757,8 +756,7 @@ void main() {
     testWidgets('manual connectivity check is busy without claiming an upload',
         (tester) async {
       final connectivity = Completer<bool>();
-      final shell =
-          await _pump(tester, isOnline: () => connectivity.future);
+      final shell = await _pump(tester, isOnline: () => connectivity.future);
       addTearDown(() {
         if (!connectivity.isCompleted) connectivity.complete(false);
       });

@@ -1,6 +1,6 @@
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,7 +11,7 @@ void main() {
         home: Scaffold(
             body: SizedBox(
                 width: 350,
-                child: NotesBulder(
+                child: NoteCard(
                     note:
                         Note(id: 'prose', title: 'Title', body: 'Visible body'),
                     selected: false,
@@ -19,7 +19,7 @@ void main() {
                     onTap: () {},
                     onLongPress: () {},
                     onToggleItem: (_) {})))));
-    final card = find.byType(NotesBulder);
+    final card = find.byType(NoteCard);
     expect(tester.getSize(card).height, lessThan(130));
     expect(tester.widget<Text>(find.text('Visible body')).style!.fontSize,
         AtomicType.bodyMedium.fontSize);
@@ -36,7 +36,7 @@ void main() {
         home: Scaffold(
             body: SizedBox(
                 width: 350,
-                child: NotesBulder(
+                child: NoteCard(
                     note: note,
                     selected: selecting,
                     selectionMode: selecting,

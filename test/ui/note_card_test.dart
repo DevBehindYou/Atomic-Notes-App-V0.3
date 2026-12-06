@@ -16,7 +16,7 @@ import 'package:atomic_notes/ui/buttons/atomic_fab.dart';
 import 'package:atomic_notes/ui/chips/status_chip.dart';
 import 'package:atomic_notes/ui/controls/atomic_checkbox.dart';
 import 'package:atomic_notes/ui/rows/checklist_row.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -71,7 +71,7 @@ BoxDecoration _cardBox(WidgetTester tester) {
   final box = tester.widget<DecoratedBox>(
     find
         .descendant(
-          of: find.byType(NotesBulder),
+          of: find.byType(NoteCard),
           matching: find.byType(DecoratedBox),
         )
         .first,
@@ -91,7 +91,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         theme: AtomicTheme.light,
-        child: NotesBulder(
+        child: NoteCard(
           note: shopping,
           selected: false,
           selectionMode: false,
@@ -112,7 +112,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         theme: AtomicTheme.light,
-        child: NotesBulder(
+        child: NoteCard(
           note: caps,
           selected: false,
           selectionMode: false,
@@ -128,7 +128,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         theme: AtomicTheme.light,
-        child: NotesBulder(
+        child: NoteCard(
           note: untitled,
           selected: false,
           selectionMode: false,
@@ -173,7 +173,7 @@ void main() {
         await tester.pumpWidget(
           _harness(
             theme: theme,
-            child: NotesBulder(
+            child: NoteCard(
               note: std,
               projection: NoteProjection.fromNote(std),
               selected: false,
@@ -223,7 +223,7 @@ void main() {
         await tester.pumpWidget(
           _harness(
             theme: theme,
-            child: NotesBulder(
+            child: NoteCard(
               note: feat,
               featured: true,
               selected: false,
@@ -262,7 +262,7 @@ void main() {
         await tester.pumpWidget(
           _harness(
             theme: theme,
-            child: NotesBulder(
+            child: NoteCard(
               note: imp,
               selected: false,
               selectionMode: false,
@@ -274,12 +274,10 @@ void main() {
         );
         box = _cardBox(tester);
         expect(box.color, c.inverseSurface);
-        final expectedSurface = entry.key == 'light'
-            ? AtomicPalette.black
-            : AtomicPalette.gray50;
-        final expectedTitle = entry.key == 'light'
-            ? AtomicPalette.white
-            : AtomicPalette.black;
+        final expectedSurface =
+            entry.key == 'light' ? AtomicPalette.black : AtomicPalette.gray50;
+        final expectedTitle =
+            entry.key == 'light' ? AtomicPalette.white : AtomicPalette.black;
         expect(box.color, expectedSurface);
         expect(
           tester.widget<Text>(find.text('Urgent plan')).style!.color,
@@ -308,7 +306,7 @@ void main() {
         await tester.pumpWidget(
           _harness(
             theme: theme,
-            child: NotesBulder(
+            child: NoteCard(
               note: featImp,
               featured: true,
               selected: false,
@@ -351,19 +349,19 @@ void main() {
       var cardTaps = 0;
 
       Future<void> pumpCard(bool selecting, bool selected) => tester.pumpWidget(
-        _harness(
-          theme: AtomicTheme.light,
-          child: NotesBulder(
-            note: mixed,
-            projection: projection,
-            selected: selected,
-            selectionMode: selecting,
-            onTap: () => cardTaps++,
-            onLongPress: () {},
-            onToggleItem: toggles.add,
-          ),
-        ),
-      );
+            _harness(
+              theme: AtomicTheme.light,
+              child: NoteCard(
+                note: mixed,
+                projection: projection,
+                selected: selected,
+                selectionMode: selecting,
+                onTap: () => cardTaps++,
+                onLongPress: () {},
+                onToggleItem: toggles.add,
+              ),
+            ),
+          );
 
       await pumpCard(false, false);
       expect(find.text('Field log'), findsOneWidget);
@@ -395,7 +393,8 @@ void main() {
     },
   );
 
-  testWidgets('supports keyboard activation and keyboard long-press selection', (
+  testWidgets('supports keyboard activation and keyboard long-press selection',
+      (
     tester,
   ) async {
     var tapped = 0;
@@ -404,7 +403,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         theme: AtomicTheme.light,
-        child: NotesBulder(
+        child: NoteCard(
           note: note,
           selected: false,
           selectionMode: false,
@@ -427,7 +426,8 @@ void main() {
     expect(longPressed, 1);
   });
 
-  testWidgets('featured checklist card renders horizontal white pills and +N more', (
+  testWidgets(
+      'featured checklist card renders horizontal white pills and +N more', (
     tester,
   ) async {
     final todo = Note(
@@ -447,7 +447,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         theme: AtomicTheme.dark,
-        child: NotesBulder(
+        child: NoteCard(
           note: todo,
           featured: true,
           selected: false,
@@ -497,7 +497,7 @@ void main() {
             _harness(
               theme: themeEntry.value,
               direction: direction,
-              child: NotesBulder(
+              child: NoteCard(
                 note: note,
                 selected: true,
                 selectionMode: true,
@@ -515,7 +515,7 @@ void main() {
             ),
             direction,
           );
-          final cardRect = tester.getRect(find.byType(NotesBulder));
+          final cardRect = tester.getRect(find.byType(NoteCard));
           expect(cardRect.left, greaterThanOrEqualTo(0));
           expect(cardRect.right, lessThanOrEqualTo(320));
           expect(find.byIcon(AtomicIcons.check), findsOneWidget);
@@ -539,14 +539,15 @@ void main() {
         final toggles = <int>[];
         var cardTaps = 0;
 
-        Future<double> pumpTodo(String text, {bool selectionMode = false}) async {
+        Future<double> pumpTodo(String text,
+            {bool selectionMode = false}) async {
           await tester.pumpWidget(
             MaterialApp(
               theme: AtomicTheme.light,
               home: Scaffold(
                 body: ListView(
                   children: [
-                    NotesBulder(
+                    NoteCard(
                       note: Note(
                         id: 'bounded-plain',
                         title: 'Runbook items',
@@ -565,7 +566,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          return tester.getSize(find.byType(NotesBulder)).height;
+          return tester.getSize(find.byType(NoteCard)).height;
         }
 
         final shortHeight = await pumpTodo(shortText);
@@ -636,7 +637,7 @@ void main() {
             home: Scaffold(
               body: ListView(
                 children: [
-                  NotesBulder(
+                  NoteCard(
                     note: n,
                     projection: NoteProjection.fromNote(n),
                     selected: selectionMode,
@@ -651,7 +652,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        return tester.getSize(find.byType(NotesBulder)).height;
+        return tester.getSize(find.byType(NoteCard)).height;
       }
 
       final shortHeight = await pumpMixed(buildMixed(shortText));
@@ -720,7 +721,7 @@ void main() {
               home: Scaffold(
                 body: ListView(
                   children: [
-                    NotesBulder(
+                    NoteCard(
                       note: n,
                       featured: true,
                       selected: selectionMode,
@@ -735,7 +736,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          return tester.getSize(find.byType(NotesBulder)).height;
+          return tester.getSize(find.byType(NoteCard)).height;
         }
 
         final shortHeight = await pumpFeatured(shortText);
@@ -878,10 +879,10 @@ void main() {
 
         await tester.tap(find.text('Weekly triage'));
         await tester.pumpAndSettle();
-        expect(find.byType(NotesCreaterPage), findsOneWidget);
+        expect(find.byType(NotesEditorPage), findsOneWidget);
 
-        final editor = tester.widget<NotesCreaterPage>(
-          find.byType(NotesCreaterPage),
+        final editor = tester.widget<NotesEditorPage>(
+          find.byType(NotesEditorPage),
         );
         expect(editor.note.items.single.text, longItem);
 
@@ -890,7 +891,7 @@ void main() {
           skipOffstage: false,
         );
         final editorScroll = find.descendant(
-          of: find.byType(NotesCreaterPage),
+          of: find.byType(NotesEditorPage),
           matching: find.byType(Scrollable),
         );
         await tester.scrollUntilVisible(

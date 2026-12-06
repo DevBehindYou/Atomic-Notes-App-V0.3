@@ -44,7 +44,7 @@ Future<List<bool?>> _open(
               context: context,
               barrierDismissible: false,
               useRootNavigator: useRootNavigator,
-              builder: (_) => NotesCreaterPage(
+              builder: (_) => NotesEditorPage(
                   note: note ??
                       Note(id: 'draft', title: 'Submitted title', body: 'Body'),
                   onSave: onSave))),
@@ -101,7 +101,7 @@ void main() {
       gate.complete(const NoteSaveSucceeded());
       await tester.pumpAndSettle();
       expect(sent!.title, 'Submitted title');
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
     });
 
     testWidgets(
@@ -165,11 +165,11 @@ void main() {
       gate.complete(const NoteSaveSucceeded());
       await tester.pumpAndSettle();
       expect(find.text('Independent overlay'), findsOneWidget);
-      expect(find.byType(NotesCreaterPage), findsOneWidget,
+      expect(find.byType(NotesEditorPage), findsOneWidget,
           reason: 'waits under the overlay');
       nav.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(results, [true], reason: 'its own result, exactly once');
     });
 
@@ -188,7 +188,7 @@ void main() {
       expect(find.text('Another page'), findsOneWidget);
       nav.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(results, [true]);
     });
 
@@ -210,7 +210,7 @@ void main() {
                 onPressed: () => showDialog<bool>(
                     context: context,
                     useRootNavigator: false,
-                    builder: (_) => NotesCreaterPage(
+                    builder: (_) => NotesEditorPage(
                         note: Note(id: 'draft', title: 'T', body: 'B'),
                         onSave: (_) => gate.future)),
                 child: const Text('Open'),
@@ -225,7 +225,7 @@ void main() {
       await tester.pump();
       gate.complete(const NoteSaveSucceeded());
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(find.text('Open'), findsOneWidget,
           reason: 'the nested home route stays');
       expect(root.currentState!.canPop(), isFalse);
@@ -239,7 +239,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pump();
       final editorRoute =
-          ModalRoute.of(tester.element(find.byType(NotesCreaterPage)))!;
+          ModalRoute.of(tester.element(find.byType(NotesEditorPage)))!;
       unawaited(nav.currentState!.push(MaterialPageRoute<void>(
           builder: (_) => const Scaffold(body: Text('Another page')))));
       await tester.pumpAndSettle();
@@ -255,7 +255,9 @@ void main() {
   group('review R14: a retired draft leaves the screen at once', () {
     const retired = NoteSaveRetired(NoteSaveRetirement.contextChanged);
     Note privateNote() => Note(
-        id: 'old', title: 'Former account draft title', body: 'Former account draft body');
+        id: 'old',
+        title: 'Former account draft title',
+        body: 'Former account draft body');
 
     /// Nothing of the draft in the widget tree or the semantics tree.
     void expectRedacted(WidgetTester tester) {
@@ -263,15 +265,14 @@ void main() {
       expect(find.textContaining('Former account'), findsNothing);
       expect(
           find.descendant(
-              of: find.byType(NotesCreaterPage), matching: find.byType(EditableText)),
+              of: find.byType(NotesEditorPage),
+              matching: find.byType(EditableText)),
           findsNothing);
-      expect(
-          find.semantics.byPredicate((node) {
-            final data = node.getSemanticsData();
-            return '${data.label} ${data.value} ${data.hint} ${data.tooltip}'
-                .contains('Former account');
-          }),
-          findsNothing);
+      expect(find.semantics.byPredicate((node) {
+        final data = node.getSemanticsData();
+        return '${data.label} ${data.value} ${data.hint} ${data.tooltip}'
+            .contains('Former account');
+      }), findsNothing);
     }
 
     testWidgets(
@@ -280,31 +281,32 @@ void main() {
       final handle = tester.ensureSemantics();
       final nav = GlobalKey<NavigatorState>();
       final gate = Completer<NoteSaveResult>();
-      final results =
-          await _open(tester, (_) => gate.future, nav: nav, note: privateNote());
+      final results = await _open(tester, (_) => gate.future,
+          nav: nav, note: privateNote());
       await tester.tap(find.text('Done'));
       await tester.pump();
       unawaited(showDialog<void>(
           context: nav.currentContext!,
-          builder: (_) => const AlertDialog(title: Text('New account overlay'))));
+          builder: (_) =>
+              const AlertDialog(title: Text('New account overlay'))));
       await tester.pumpAndSettle();
       gate.complete(retired);
       await tester.pump(); // the result arrives and schedules a frame
       await tester.pump(); // the next frame already hides the draft
       expectRedacted(tester);
-      expect(find.byType(NotesCreaterPage), findsOneWidget);
+      expect(find.byType(NotesEditorPage), findsOneWidget);
       await tester.pumpAndSettle();
       expectRedacted(tester);
       expect(find.text('New account overlay'), findsOneWidget,
           reason: 'the covering route stays');
-      expect(find.byType(NotesCreaterPage), findsOneWidget,
+      expect(find.byType(NotesEditorPage), findsOneWidget,
           reason: 'the close waits under the cover');
       expect(find.text('Retry'), findsNothing);
       expect(tester.testTextInput.hasAnyClients, isFalse);
       expect(results, isEmpty);
       await nav.currentState!.maybePop(); // Back closes the cover
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(results, [false], reason: 'its own result, exactly once');
       await nav.currentState!.maybePop();
       await tester.pumpAndSettle();
@@ -317,8 +319,8 @@ void main() {
         (tester) async {
       final nav = GlobalKey<NavigatorState>();
       final gate = Completer<NoteSaveResult>();
-      final results =
-          await _open(tester, (_) => gate.future, nav: nav, note: privateNote());
+      final results = await _open(tester, (_) => gate.future,
+          nav: nav, note: privateNote());
       await tester.tap(find.text('Done'));
       await tester.pump();
       gate.complete(retired);
@@ -326,7 +328,7 @@ void main() {
       await tester.pump(); // the next frame already hides the draft
       expectRedacted(tester);
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(results, [false]);
     });
 
@@ -349,7 +351,7 @@ void main() {
                 onPressed: () async => results.add(await showDialog<bool>(
                     context: context,
                     useRootNavigator: false,
-                    builder: (_) => NotesCreaterPage(
+                    builder: (_) => NotesEditorPage(
                         note: privateNote(), onSave: (_) => gate.future))),
                 child: const Text('Open'),
               ),
@@ -374,7 +376,7 @@ void main() {
       expect(find.text('Nested cover'), findsOneWidget);
       nested.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(find.text('Open'), findsOneWidget,
           reason: 'the nested home route stays');
       expect(results, [false]);
@@ -385,12 +387,12 @@ void main() {
         (tester) async {
       final nav = GlobalKey<NavigatorState>();
       final gate = Completer<NoteSaveResult>();
-      final results =
-          await _open(tester, (_) => gate.future, nav: nav, note: privateNote());
+      final results = await _open(tester, (_) => gate.future,
+          nav: nav, note: privateNote());
       await tester.tap(find.text('Done'));
       await tester.pump();
       final editorRoute =
-          ModalRoute.of(tester.element(find.byType(NotesCreaterPage)))!;
+          ModalRoute.of(tester.element(find.byType(NotesEditorPage)))!;
       unawaited(showDialog<void>(
           context: nav.currentContext!,
           builder: (_) => const AlertDialog(title: Text('Another page'))));
@@ -405,7 +407,7 @@ void main() {
       expect(find.text('Another page'), findsOneWidget);
       nav.currentState!.pop();
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(results, isNot(contains(false)),
           reason: 'a removed route has nothing left to complete');
     });
@@ -414,12 +416,12 @@ void main() {
         (tester) async {
       final nav = GlobalKey<NavigatorState>();
       final gate = Completer<NoteSaveResult>();
-      final results =
-          await _open(tester, (_) => gate.future, nav: nav, note: privateNote());
+      final results = await _open(tester, (_) => gate.future,
+          nav: nav, note: privateNote());
       await tester.tap(find.text('Done'));
       await tester.pump();
       final editorRoute =
-          ModalRoute.of(tester.element(find.byType(NotesCreaterPage)))!;
+          ModalRoute.of(tester.element(find.byType(NotesEditorPage)))!;
       unawaited(showDialog<void>(
           context: nav.currentContext!,
           builder: (_) => const AlertDialog(title: Text('Cover'))));
@@ -438,7 +440,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Replacement'), findsOneWidget,
           reason: 'the completion never pops another route');
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(results, isNot(contains(false)));
     });
   });
@@ -483,7 +485,8 @@ void main() {
     Future<void> closeStore(WidgetTester tester) async {
       final gate = vault.sealGate;
       if (gate != null && !gate.isCompleted) gate.complete();
-      await tester.runAsync(bloc.close); // completes only on the real event loop
+      await tester
+          .runAsync(bloc.close); // completes only on the real event loop
       await drive(tester, repository.stop(waitForSync: true));
       repository.dispose();
       await drive(tester, Hive.close());
@@ -507,7 +510,9 @@ void main() {
     }
 
     Note privateNote() => Note(
-        id: 'old', title: 'Former account draft title', body: 'Former account draft body');
+        id: 'old',
+        title: 'Former account draft title',
+        body: 'Former account draft body');
 
     testWidgets(
         'a session change and a failed seal hide the draft under a cover; '
@@ -525,7 +530,8 @@ void main() {
         await waitForSeal(tester);
         unawaited(showDialog<void>(
             context: nav.currentContext!,
-            builder: (_) => const AlertDialog(title: Text('New account overlay'))));
+            builder: (_) =>
+                const AlertDialog(title: Text('New account overlay'))));
         await tester.pumpAndSettle();
         api.user = 'user-b';
         api.sessionRevision++;
@@ -535,20 +541,18 @@ void main() {
           await tester.pump();
         }
         expect(find.textContaining('Former account'), findsNothing);
-        expect(
-            find.semantics.byPredicate((node) {
-              final data = node.getSemanticsData();
-              return '${data.label} ${data.value} ${data.hint} ${data.tooltip}'
-                  .contains('Former account');
-            }),
-            findsNothing);
+        expect(find.semantics.byPredicate((node) {
+          final data = node.getSemanticsData();
+          return '${data.label} ${data.value} ${data.hint} ${data.tooltip}'
+              .contains('Former account');
+        }), findsNothing);
         expect(find.text('Retry'), findsNothing);
         expect(find.text('New account overlay'), findsOneWidget);
-        expect(find.byType(NotesCreaterPage), findsOneWidget);
+        expect(find.byType(NotesEditorPage), findsOneWidget);
         expect(results, isEmpty);
         nav.currentState!.pop();
         await tester.pumpAndSettle();
-        expect(find.byType(NotesCreaterPage), findsNothing);
+        expect(find.byType(NotesEditorPage), findsNothing);
         expect(results, [false], reason: 'its own result, exactly once');
       } finally {
         await closeStore(tester);
@@ -556,7 +560,8 @@ void main() {
       }
     });
 
-    testWidgets('the same context and a failed seal keep the draft and offer Retry',
+    testWidgets(
+        'the same context and a failed seal keep the draft and offer Retry',
         (tester) async {
       await openStore(tester);
       try {
@@ -575,7 +580,7 @@ void main() {
         expect(find.text('Retry'), findsOneWidget);
         expect(find.text('Former account draft title'), findsOneWidget,
             reason: 'a genuine failure keeps the draft');
-        expect(find.byType(NotesCreaterPage), findsOneWidget);
+        expect(find.byType(NotesEditorPage), findsOneWidget);
         expect(results, isEmpty);
       } finally {
         await closeStore(tester);

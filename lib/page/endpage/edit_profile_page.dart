@@ -16,7 +16,7 @@ import 'package:atomic_notes/ui/motion/atomic_pressable.dart';
 import 'package:atomic_notes/ui/motion/entrance.dart';
 import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:atomic_notes/ui/rows/settings_row.dart';
-import 'package:atomic_notes/utility/component/avatar_picker_dialog.dart';
+import 'package:atomic_notes/ui/overlays/avatar_picker_sheet.dart';
 import 'package:atomic_notes/utility/component/profile_avatar.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -107,7 +107,8 @@ enum ProfileHandleSource {
 /// separate from the best-effort cache, so a cache failure can neither hide a
 /// valid Server answer nor turn it into an error.
 class ProfileHandleRead {
-  const ProfileHandleRead(this.source, {this.username, this.cacheFailed = false});
+  const ProfileHandleRead(this.source,
+      {this.username, this.cacheFailed = false});
 
   /// The username without "@"; null when [source] is unavailable or retired.
   final String? username;
@@ -196,8 +197,7 @@ class EditProfilePage extends StatefulWidget {
 
   /// Saves a new username and says what happened. Defaults to
   /// [ProfileUsernameUpdater.update]; injectable for tests.
-  final Future<UsernameUpdateOutcome> Function(String username)?
-      updateUsername;
+  final Future<UsernameUpdateOutcome> Function(String username)? updateUsername;
 
   /// Defaults to `Connectivity().checkConnectivity()`; injectable for tests.
   final Future<List<ConnectivityResult>> Function()? checkConnectivity;
@@ -516,7 +516,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             semanticsLabel: 'Change profile photo',
             excludeSemantics: true,
             borderRadius: BorderRadius.circular(48),
-            onTap: () => AvatarPickerDialog.show(context),
+            onTap: () => AvatarPickerSheet.show(context),
             child: SizedBox.square(
               dimension: 96,
               child: Stack(

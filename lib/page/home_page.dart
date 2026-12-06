@@ -23,8 +23,8 @@ import 'package:atomic_notes/ui/motion/entrance.dart';
 import 'package:atomic_notes/ui/overlays/atomic_sheet.dart';
 import 'package:atomic_notes/utility/component/atomic_brand.dart';
 import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
-import 'package:atomic_notes/utility/component/note_skeliton.dart';
-import 'package:atomic_notes/utility/component/notes_builder.dart';
+import 'package:atomic_notes/ui/cards/note_skeleton.dart';
+import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, mapEquals, setEquals;
 import 'package:flutter/material.dart';
@@ -1203,7 +1203,7 @@ Future<void> _runEditor(BuildContext context, NavigatorState navigator,
     // The new-note button is a circle.
     originRadius: fromButton ? null : AtomicRadius.large,
     origin: origin,
-    builder: (_) => NotesCreaterPage(
+    builder: (_) => NotesEditorPage(
       note: draft,
       onDelete: bloc.state.notes.any((n) => n.id == note.id)
           ? () => bloc.add(NoteDeleted(note.id))
@@ -1307,7 +1307,7 @@ class _NotesSliver extends StatelessWidget {
               index: index,
               child: _CardOrigin(
                 noteId: note.id,
-                builder: (origin) => NotesBulder(
+                builder: (origin) => NoteCard(
                   key: ValueKey(note.id),
                   note: note,
                   projection: bloc.projectionFor(note),
@@ -1428,4 +1428,4 @@ class _NewNoteButton extends StatelessWidget {
 }
 
 /// Kept so existing imports of the skeleton keep resolving.
-const Widget kNotesSkeleton = Skeliton();
+const Widget kNotesSkeleton = NoteSkeleton();

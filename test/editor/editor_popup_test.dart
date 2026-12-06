@@ -44,7 +44,7 @@ Future<void> _open(WidgetTester tester, Note note,
                   onPressed: () => showDialog<bool>(
                       context: context,
                       barrierDismissible: false,
-                      builder: (_) => NotesCreaterPage(
+                      builder: (_) => NotesEditorPage(
                           note: note,
                           speechInput: speech ?? _Speech(),
                           onDelete: onDelete)),
@@ -67,7 +67,7 @@ Future<void> _action(WidgetTester tester, String label) async {
     await tester.scrollUntilVisible(target, 100,
         scrollable: find
             .descendant(
-                of: find.byType(NotesCreaterPage),
+                of: find.byType(NotesEditorPage),
                 matching: find.byType(Scrollable))
             .first);
   }
@@ -90,7 +90,7 @@ Future<void> _edit(WidgetTester tester, String text) async {
     await tester.scrollUntilVisible(_body, 100,
         scrollable: find
             .descendant(
-                of: find.byType(NotesCreaterPage),
+                of: find.byType(NotesEditorPage),
                 matching: find.byType(Scrollable))
             .first);
   }
@@ -131,7 +131,7 @@ void main() {
     expect(note.body, 'Original');
     await _tap(tester, 'Save');
     expect(note.body, 'Edited');
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets(
@@ -150,7 +150,7 @@ void main() {
     await _action(tester, 'Back to notes');
     await _tap(tester, 'Discard');
     expect(note.body, 'Original');
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -189,7 +189,7 @@ void main() {
     await _tap(tester, 'Move to Recycle Bin');
     expect(deleted, 1);
     expect(note.body, 'Saved content');
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -205,7 +205,7 @@ void main() {
     await _menu(tester, 'Discard note');
     await _tap(tester, 'Discard');
     expect(note.body, 'Original');
-    expect(find.byType(NotesCreaterPage), findsNothing);
+    expect(find.byType(NotesEditorPage), findsNothing);
   });
 
   testWidgets(

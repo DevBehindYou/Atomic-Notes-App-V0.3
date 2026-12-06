@@ -112,7 +112,7 @@ class _Harness {
     expect(card.mounted, isFalse,
         reason: 'The keyboard replaces the originating grid layout.');
     expect(homeKey.currentContext!.mounted, isTrue);
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('note-title')))
@@ -137,7 +137,7 @@ void main() {
           initiallyShort: initiallyShort);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.byType(NotesCreaterPage), findsNothing);
+      expect(find.byType(NotesEditorPage), findsNothing);
       expect(harness.source.saveCalls, 1);
       final saved = harness.source.byId(original.id)!;
       expect(saved.title, 'Saved title');
@@ -187,13 +187,13 @@ void main() {
     harness.visible.value = false;
     await tester.pumpAndSettle();
     expect(owner.mounted, isFalse);
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(harness.source.saveCalls, 0);
     expect(harness.source.byId('existing-rich-note')!.toMap(), before);
     // S1: the draft is kept and the reason is shown.
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(_rejectedMessage, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -209,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.source.saveCalls, 0);
     expect(harness.source.byId('existing-rich-note')!.toMap(), before);
-    expect(find.byType(NotesCreaterPage), findsOneWidget);
+    expect(find.byType(NotesEditorPage), findsOneWidget);
     expect(_rejectedMessage, findsOneWidget);
     expect(tester.takeException(), isNull);
   });

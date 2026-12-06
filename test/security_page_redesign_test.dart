@@ -150,7 +150,8 @@ void main() {
         ),
         child: Directionality(textDirection: direction, child: child!),
       ),
-      home: BiomPage(auth: auth, openAuthBox: openAuthBox ?? () async => box),
+      home:
+          BioAuthPage(auth: auth, openAuthBox: openAuthBox ?? () async => box),
     ));
     await tester.pumpAndSettle();
   }
@@ -163,8 +164,8 @@ void main() {
 
       expect(_track(tester, _biometric).value, isTrue);
       expect(_track(tester, _biometric).enabled, isTrue);
-      expect(find.text(BiomPage.biometricCaption), findsOneWidget);
-      expect(find.text(BiomPage.biometricUnsupported), findsNothing);
+      expect(find.text(BioAuthPage.biometricCaption), findsOneWidget);
+      expect(find.text(BioAuthPage.biometricUnsupported), findsNothing);
     });
 
     testWidgets('a tap anywhere on the row checks the device, then stores on',
@@ -172,7 +173,7 @@ void main() {
       await pump(tester);
       expect(_track(tester, _biometric).value, isFalse);
 
-      await tester.tap(find.text(BiomPage.biometricCaption));
+      await tester.tap(find.text(BioAuthPage.biometricCaption));
       await tester.pumpAndSettle();
 
       // The device check comes first, with today's prompt and options.
@@ -258,8 +259,8 @@ void main() {
       auth.supported = false;
       await pump(tester);
 
-      expect(find.text(BiomPage.biometricUnsupported), findsOneWidget);
-      expect(find.text(BiomPage.biometricCaption), findsNothing);
+      expect(find.text(BioAuthPage.biometricUnsupported), findsOneWidget);
+      expect(find.text(BioAuthPage.biometricCaption), findsNothing);
       expect(_track(tester, _biometric).enabled, isFalse);
 
       await tester.tap(_biometric, warnIfMissed: false);
@@ -297,13 +298,13 @@ void main() {
       await pump(tester);
 
       expect(_track(tester, _screenshots).value, isTrue);
-      expect(find.text(BiomPage.screenshotCaption), findsOneWidget);
+      expect(find.text(BioAuthPage.screenshotCaption), findsOneWidget);
     });
 
     testWidgets('a tap applies the block, then stores it', (tester) async {
       await pump(tester);
 
-      await tester.tap(find.text(BiomPage.screenshotCaption));
+      await tester.tap(find.text(BioAuthPage.screenshotCaption));
       await tester.pumpAndSettle();
 
       expect(_events, ['setSecure {secure: true}', 'put noScreenshot=true']);
@@ -409,8 +410,8 @@ void main() {
     void expectUnconfirmed(WidgetTester tester) {
       expect(_track(tester, _screenshots).value, isFalse);
       expect(_track(tester, _screenshots).enabled, isTrue);
-      expect(find.text(BiomPage.screenshotUnconfirmed), findsOneWidget);
-      expect(find.text(BiomPage.screenshotCaption), findsNothing);
+      expect(find.text(BioAuthPage.screenshotUnconfirmed), findsOneWidget);
+      expect(find.text(BioAuthPage.screenshotCaption), findsNothing);
       expect(find.text('Screenshots blocked'), findsNothing);
     }
 
@@ -430,7 +431,7 @@ void main() {
       expect(_track(tester, _screenshots).enabled, isTrue);
       expect(find.text(notSaved), findsOneWidget);
       expect(find.text('Screenshots allowed'), findsNothing);
-      expect(find.text(BiomPage.screenshotCaption), findsOneWidget);
+      expect(find.text(BioAuthPage.screenshotCaption), findsOneWidget);
       await _settleSnackBar(tester);
     });
 
@@ -457,7 +458,7 @@ void main() {
         expect(find.text(notConfirmed), findsOneWidget);
         expect(find.text(notSaved), findsNothing);
         const heard =
-            '${BiomPage.screenshotTitle}. ${BiomPage.screenshotUnconfirmed}';
+            '${BioAuthPage.screenshotTitle}. ${BioAuthPage.screenshotUnconfirmed}';
         expect(
             tester.getSemantics(find.bySemanticsLabel(heard)),
             isSemantics(
@@ -504,8 +505,8 @@ void main() {
         expect(nativeSecure, from);
         expect(box.stored[ScreenSecurity.prefKey], from);
         expect(_track(tester, _screenshots).value, from);
-        expect(find.text(BiomPage.screenshotCaption), findsOneWidget);
-        expect(find.text(BiomPage.screenshotUnconfirmed), findsNothing);
+        expect(find.text(BioAuthPage.screenshotCaption), findsOneWidget);
+        expect(find.text(BioAuthPage.screenshotUnconfirmed), findsNothing);
         expect(find.text(from ? 'Screenshots blocked' : 'Screenshots allowed'),
             findsOneWidget);
         await _settleSnackBar(tester);
@@ -585,7 +586,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(nativeSecure, isTrue);
       expect(_track(tester, _screenshots).value, isTrue);
-      expect(find.text(BiomPage.screenshotCaption), findsOneWidget);
+      expect(find.text(BioAuthPage.screenshotCaption), findsOneWidget);
       await _settleSnackBar(tester);
     });
 
@@ -664,8 +665,8 @@ void main() {
 
       expect(find.text('App lock'), findsOneWidget);
       expect(find.text('Screen privacy'), findsOneWidget);
-      expect(find.text(BiomPage.requirementsTitle), findsOneWidget);
-      expect(find.text(BiomPage.requirementsBody), findsOneWidget);
+      expect(find.text(BioAuthPage.requirementsTitle), findsOneWidget);
+      expect(find.text(BioAuthPage.requirementsBody), findsOneWidget);
       // The status pills and upper-case labels are gone; the switches carry
       // the state.
       for (final old in [
@@ -695,14 +696,14 @@ void main() {
                 context,
                 MaterialPageRoute<void>(
                     builder: (_) =>
-                        BiomPage(auth: auth, openAuthBox: () async => box))),
+                        BioAuthPage(auth: auth, openAuthBox: () async => box))),
             child: const Text('open'),
           ),
         ),
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text(BiomPage.biometricCaption), findsOneWidget);
+      expect(find.text(BioAuthPage.biometricCaption), findsOneWidget);
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
@@ -747,7 +748,7 @@ void main() {
             }
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            expect(find.text(BiomPage.screenshotCaption), findsOneWidget);
+            expect(find.text(BioAuthPage.screenshotCaption), findsOneWidget);
           });
         }
       }
@@ -770,9 +771,9 @@ void main() {
       await pump(tester);
 
       const biometric =
-          '${BiomPage.biometricTitle}. ${BiomPage.biometricCaption}';
+          '${BioAuthPage.biometricTitle}. ${BioAuthPage.biometricCaption}';
       const screenshots =
-          '${BiomPage.screenshotTitle}. ${BiomPage.screenshotCaption}';
+          '${BioAuthPage.screenshotTitle}. ${BioAuthPage.screenshotCaption}';
       expect(find.bySemanticsLabel(biometric), findsOneWidget);
       expect(
           tester.getSemantics(find.bySemanticsLabel(biometric)),
@@ -796,8 +797,9 @@ void main() {
               isToggled: false,
               hasTapAction: true));
       // Captions are not read a second time on their own.
-      expect(find.bySemanticsLabel(BiomPage.biometricCaption), findsNothing);
-      expect(find.bySemanticsLabel(BiomPage.screenshotCaption), findsNothing);
+      expect(find.bySemanticsLabel(BioAuthPage.biometricCaption), findsNothing);
+      expect(
+          find.bySemanticsLabel(BioAuthPage.screenshotCaption), findsNothing);
       semantics.dispose();
     });
 
@@ -808,7 +810,7 @@ void main() {
       await pump(tester);
 
       const label =
-          '${BiomPage.biometricTitle}. ${BiomPage.biometricUnsupported}';
+          '${BioAuthPage.biometricTitle}. ${BioAuthPage.biometricUnsupported}';
       expect(
           tester.getSemantics(find.bySemanticsLabel(label)),
           isSemantics(
@@ -832,14 +834,14 @@ void main() {
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!,
         ),
-        home: BiomPage(
+        home: BioAuthPage(
             key: const ValueKey('fresh'),
             auth: auth,
             openAuthBox: () async => box),
       ));
       await tester.pump();
       for (final fade in tester.widgetList<FadeTransition>(find.ancestor(
-          of: find.text(BiomPage.screenshotCaption),
+          of: find.text(BioAuthPage.screenshotCaption),
           matching: find.byType(FadeTransition)))) {
         expect(fade.opacity.value, 1);
       }
@@ -852,13 +854,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(MaterialApp(
           theme: AtomicTheme.light,
-          home: BiomPage(auth: auth, openAuthBox: () async => box)));
+          home: BioAuthPage(auth: auth, openAuthBox: () async => box)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
 
       Iterable<double> fades() => tester
           .widgetList<FadeTransition>(find.ancestor(
-              of: find.text(BiomPage.screenshotCaption),
+              of: find.text(BioAuthPage.screenshotCaption),
               matching: find.byType(FadeTransition)))
           .map((f) => f.opacity.value);
       expect(fades().any((v) => v < 1), isTrue);

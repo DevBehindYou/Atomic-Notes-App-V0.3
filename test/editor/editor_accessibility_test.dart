@@ -65,7 +65,7 @@ Future<void> _open(WidgetTester tester, Note note,
                   onPressed: () => showDialog<void>(
                       context: context,
                       barrierDismissible: false,
-                      builder: (_) => NotesCreaterPage(note: note)),
+                      builder: (_) => NotesEditorPage(note: note)),
                   child: const Text('Open'),
                 ),
               ))));
@@ -80,7 +80,7 @@ Future<void> _reveal(WidgetTester tester, Finder target,
     await tester.scrollUntilVisible(target, delta,
         scrollable: find
             .descendant(
-                of: find.byType(NotesCreaterPage),
+                of: find.byType(NotesEditorPage),
                 matching: find.byType(Scrollable))
             .first);
   }
