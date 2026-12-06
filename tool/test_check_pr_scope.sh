@@ -308,6 +308,468 @@ bin_region_case 'bin gate rejects a duplicate declaration' 1 "${bin_fixed/Future
 case_staged 'bin gate rejects an unrelated file' bin-purge 1 lib/database/note.dart
 case_manifest 'bin gate refuses manifest' bin-purge 2 'test/a_test.dart' lib/database/notes_source.dart
 
+# ---- Option B: RecoveryStatusPanel extraction gate (recovery-panel) -----------
+
+rp_base="import 'dart:convert';
+
+import 'package:atomic_notes/recovery/record_integrity.dart';
+import 'package:atomic_notes/theme/app_tokens.dart';
+import 'package:flutter/material.dart';
+
+/// Actionable recovery diagnostics (C20).
+
+enum RecoveryAction { unlockVault, retrySync, none }
+
+class RecoveryFacts {
+  const RecoveryFacts({this.vaultLocked = false, this.pendingWrites = 0});
+  final bool vaultLocked;
+  final int pendingWrites;
+}
+
+abstract final class RecoveryDiagnostics {
+  static List<String> diagnose(RecoveryFacts f) => [
+        if (f.vaultLocked) 'vault_locked',
+      ];
+
+  static String redactedReport(RecoveryFacts f) => jsonEncode({'v': 1});
+}
+
+/// Shows each issue with its next step.
+class RecoveryStatusPanel extends StatefulWidget {
+  const RecoveryStatusPanel({required this.facts, super.key});
+  final RecoveryFacts facts;
+  @override
+  State<RecoveryStatusPanel> createState() => _RecoveryStatusPanelState();
+}
+
+class _RecoveryStatusPanelState extends State<RecoveryStatusPanel> {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+"
+
+rp_extracted="import 'dart:convert';
+
+import 'package:atomic_notes/recovery/record_integrity.dart';
+export 'package:atomic_notes/recovery/recovery_status_panel.dart'
+    show RecoveryStatusPanel;
+
+/// Actionable recovery diagnostics (C20).
+
+enum RecoveryAction { unlockVault, retrySync, none }
+
+class RecoveryFacts {
+  const RecoveryFacts({this.vaultLocked = false, this.pendingWrites = 0});
+  final bool vaultLocked;
+  final int pendingWrites;
+}
+
+abstract final class RecoveryDiagnostics {
+  static List<String> diagnose(RecoveryFacts f) => [
+        if (f.vaultLocked) 'vault_locked',
+      ];
+
+  static String redactedReport(RecoveryFacts f) => jsonEncode({'v': 1});
+}
+"
+
+rp_panel="import 'package:flutter/material.dart';
+import 'package:atomic_notes/recovery/recovery_diagnostics.dart';
+
+class RecoveryStatusPanel extends StatefulWidget {
+  const RecoveryStatusPanel(
+      {required this.facts, required this.onAction, super.key});
+  final RecoveryFacts facts;
+  final Future<void> Function(RecoveryAction action) onAction;
+  @override
+  State<RecoveryStatusPanel> createState() => _RecoveryStatusPanelState();
+}
+
+class _RecoveryStatusPanelState extends State<RecoveryStatusPanel> {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+"
+
+rp_repo() {
+  local dir
+  dir=$(mktemp -d "$work/repo.XXXXXX")
+  git_t -C "$dir" init -q
+  put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_base"
+  put "$dir" test/recovery/recovery_diagnostics_test.dart "import 'package:atomic_notes/recovery/recovery_diagnostics.dart'; void main() { RecoveryStatusPanel(facts: const RecoveryFacts(), onAction: (_) async {}); }"
+  git_t -C "$dir" commit -q -m base
+  git_t -C "$dir" tag base
+  echo "$dir"
+}
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "$rp_panel"
+put "$dir" test/recovery/recovery_diagnostics_test.dart "import 'package:atomic_notes/recovery/recovery_diagnostics.dart'; void main() { RecoveryStatusPanel(facts: const RecoveryFacts(), onAction: (_) async {}); /* updated */ }"
+expect 'recovery-panel grants exact extraction and presentation export (index)' 0 "$dir" recovery-panel base
+expect 'recovery-panel extraction worktree mode' 0 "$dir" recovery-panel base --worktree
+expect 'page still rejects valid recovery_diagnostics extraction' 1 "$dir" page base
+printf '%s\n' 'test/recovery/recovery_diagnostics_test.dart' >"$dir.rp.manifest"
+expect 'page manifest still cannot touch recovery_diagnostics' 1 "$dir" page base --allow-file "$dir.rp.manifest"
+git_t -C "$dir" commit -qm 'valid extract'
+expect 'recovery-panel grants valid extraction in committed view' 0 "$dir" recovery-panel base
+
+# Supports StatelessWidget / inline typed signature refactoring with exact Future<void> Function(RecoveryAction) contract
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "import 'package:flutter/material.dart';
+import 'package:atomic_notes/recovery/recovery_diagnostics.dart';
+class RecoveryStatusPanel extends StatelessWidget {
+  const RecoveryStatusPanel({required RecoveryFacts facts, required Future<void> Function(RecoveryAction) onAction, super.key});
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}"
+expect 'recovery-panel grants StatelessWidget destination with supported constructor' 0 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/ui/recovery/panel.dart "$rp_panel"
+git_t -C "$dir" commit -qm 'ui dest pre-existing'
+git_t -C "$dir" tag -f base >/dev/null
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"export 'package:atomic_notes/recovery/recovery_status_panel.dart'"/$'import \'package:atomic_notes/ui/recovery/panel.dart\';\nexport \'package:atomic_notes/ui/recovery/panel.dart\''}"
+expect 'recovery-panel grants presentation ui import and export when ui destination provides widget' 0 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"export 'package:atomic_notes/recovery/recovery_status_panel.dart'"/$'export \'package:atomic_notes/ui/recovery/panel.dart\''}"
+put "$dir" lib/recovery/recovery_status_panel.dart "$rp_panel"
+expect 'recovery-panel rejects ui export when exported ui destination is missing' 1 "$dir" recovery-panel base
+
+# Incomplete extraction regressions (Codex 5 December probe cases):
+# 1. Missing public re-export
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/$'\nexport \'package:atomic_notes/recovery/recovery_status_panel.dart\'\n    show RecoveryStatusPanel;'/}"
+put "$dir" lib/recovery/recovery_status_panel.dart "$rp_panel"
+expect 'recovery-panel rejects missing re-export in index' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects missing re-export in worktree' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'missing export'
+expect 'recovery-panel rejects missing re-export in committed' 1 "$dir" recovery-panel base
+
+# 2. Import instead of export
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"export 'package:atomic_notes/recovery/recovery_status_panel.dart'"/"import 'package:atomic_notes/recovery/recovery_status_panel.dart'"}"
+put "$dir" lib/recovery/recovery_status_panel.dart "$rp_panel"
+expect 'recovery-panel rejects import without public export' 1 "$dir" recovery-panel base
+
+# 3. Export present but destination missing
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+expect 'recovery-panel rejects missing destination in index' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects missing destination in worktree' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'missing dest'
+expect 'recovery-panel rejects missing destination in committed' 1 "$dir" recovery-panel base
+
+# 4. Delete-only: widget removed with neither re-export nor destination
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/$'\nexport \'package:atomic_notes/recovery/recovery_status_panel.dart\'\n    show RecoveryStatusPanel;'/}"
+expect 'recovery-panel rejects delete-only removal in index' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects delete-only removal in worktree' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'missing both'
+expect 'recovery-panel rejects delete-only removal in committed' 1 "$dir" recovery-panel base
+
+# 5. Destination exists without providing RecoveryStatusPanel
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart '// extracted panel only'
+expect 'recovery-panel rejects comment-only destination' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart $'// class RecoveryStatusPanel\nconst s = "class RecoveryStatusPanel {}";\nclass OtherWidget {}\n'
+expect 'recovery-panel rejects decoy comment/string destination without widget' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart 'class RecoveryStatusPanelHelper {}'
+expect 'recovery-panel rejects prefix-only class name in destination' 1 "$dir" recovery-panel base
+
+# Public-type regressions (Codex 5 December second verdict findings):
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart 'class RecoveryStatusPanel {}'
+expect 'recovery-panel rejects empty plain class RecoveryStatusPanel in index' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects empty plain class RecoveryStatusPanel in worktree' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'empty plain class'
+expect 'recovery-panel rejects empty plain class RecoveryStatusPanel in committed' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart 'typedef RecoveryStatusPanel = int;'
+expect 'recovery-panel rejects scalar typedef RecoveryStatusPanel in index' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects scalar typedef RecoveryStatusPanel in worktree' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'scalar typedef'
+expect 'recovery-panel rejects scalar typedef RecoveryStatusPanel in committed' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "import 'package:flutter/material.dart';
+class RecoveryStatusPanel extends StatefulWidget {
+  const RecoveryStatusPanel({super.key});
+  @override
+  State<RecoveryStatusPanel> createState() => _S();
+}
+class _S extends State<RecoveryStatusPanel> { @override Widget build(BuildContext c) => const SizedBox(); }"
+expect 'recovery-panel rejects StatefulWidget missing facts and onAction' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "import 'package:flutter/material.dart';
+class RecoveryStatusPanel extends StatelessWidget {
+  const RecoveryStatusPanel({required this.facts, required this.onAction, super.key});
+  final int facts;
+  final int onAction;
+  @override
+  Widget build(BuildContext c) => const SizedBox();
+}"
+expect 'recovery-panel rejects wrong field types for facts and onAction' 1 "$dir" recovery-panel base
+
+# Public API compatibility regressions (Codex 6 December observer verdict findings):
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'{required this.facts,'/'{required int displayIndex, required this.facts,'}"
+expect 'recovery-panel rejects extra required constructor parameter (index)' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects extra required constructor parameter (worktree)' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'extra required ctor arg'
+expect 'recovery-panel rejects extra required constructor parameter (committed)' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'final Future<void> Function(RecoveryAction action) onAction;'/'final Future<void> Function(int action) onAction;'}"
+expect 'recovery-panel rejects incompatible Function(int) callback field (index)' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects incompatible Function(int) callback field (worktree)' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'incompatible callback int'
+expect 'recovery-panel rejects incompatible Function(int) callback field (committed)' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'{required this.facts,'/'(int displayIndex, {required this.facts,'}"
+expect 'recovery-panel rejects extra positional constructor parameter' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'super.key}'/'required super.key}'}"
+expect 'recovery-panel rejects required key parameter' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'Future<void> Function(RecoveryAction action)'/'void Function(RecoveryAction action)'}"
+expect 'recovery-panel rejects downgraded void Function(RecoveryAction) callback return type' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "import 'package:flutter/material.dart';
+import 'package:atomic_notes/recovery/recovery_diagnostics.dart';
+class RecoveryStatusPanel extends StatelessWidget {
+  const RecoveryStatusPanel({required RecoveryFacts facts, required Future<void> Function(RecoveryAction) onAction, super.key});
+  final int onAction = 0;
+  @override
+  Widget build(BuildContext c) => const SizedBox();
+}"
+expect 'recovery-panel rejects incompatible onAction field even with typed ctor param' 1 "$dir" recovery-panel base
+
+# Concrete class and optional public key regressions (Codex 6 December PR #213 verdict):
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'class RecoveryStatusPanel extends'/'sealed class RecoveryStatusPanel extends'}"
+expect 'recovery-panel rejects sealed RecoveryStatusPanel (index)' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects sealed RecoveryStatusPanel (worktree)' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'sealed panel'
+expect 'recovery-panel rejects sealed RecoveryStatusPanel (committed)' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/', super.key}'/'}'}"
+expect 'recovery-panel rejects missing optional key parameter (index)' 1 "$dir" recovery-panel base
+expect 'recovery-panel rejects missing optional key parameter (worktree)' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" commit -qm 'missing key'
+expect 'recovery-panel rejects missing optional key parameter (committed)' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'class RecoveryStatusPanel extends'/'abstract class RecoveryStatusPanel extends'}"
+expect 'recovery-panel rejects abstract RecoveryStatusPanel' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/', super.key}'/', this.key}'}"
+expect 'recovery-panel rejects broken this.key initializing formal' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "${rp_panel/'{required this.facts, required this.onAction, super.key});'/'{required this.facts, required this.onAction, Key? key}) : super(key: key);'}"
+expect 'recovery-panel grants optional nullable Key? key parameter' 0 "$dir" recovery-panel base
+
+# Real-source regression fixtures using lib/recovery/recovery_diagnostics.dart when pre-extraction:
+real_diag_src="$(cd "$(dirname "$checker")/.." && pwd)/lib/recovery/recovery_diagnostics.dart"
+if [[ -f $real_diag_src ]] && grep -q '^class RecoveryStatusPanel ' "$real_diag_src"; then
+  real_base="$(tr -d '\r' <"$real_diag_src")"$'\n'
+  real_core=$(printf '%s' "$real_base" | awk '/^\/\/\/ Shows each issue/{exit} /app_tokens\.dart|flutter\/material\.dart/{next} {print}')
+  real_extracted="$(printf '%s\n' "$real_core" | awk 'BEGIN{inserted=0} !inserted && (/^abstract final class / || /^enum / || /^class / || /^\/\/\/ /){print "export \x27package:atomic_notes/recovery/recovery_status_panel.dart\x27 show RecoveryStatusPanel;"; inserted=1} {print}')"$'\n'
+  real_panel="import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:atomic_notes/recovery/recovery_diagnostics.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+
+$(printf '%s' "$real_base" | awk '/^\/\/\/ Shows each issue/{show=1} show{print}')"$'\n'
+
+  rp_real_repo() {
+    local d
+    d=$(mktemp -d "$work/repo.XXXXXX")
+    git_t -C "$d" init -q
+    put "$d" lib/recovery/recovery_diagnostics.dart "$real_base"
+    git_t -C "$d" commit -q -m base
+    git_t -C "$d" tag base
+    echo "$d"
+  }
+
+  dir=$(rp_real_repo)
+  put "$dir" lib/recovery/recovery_diagnostics.dart "$real_extracted"
+  put "$dir" lib/recovery/recovery_status_panel.dart "$real_panel"
+  expect 'real-panel valid extraction passes (index)' 0 "$dir" recovery-panel base
+  expect 'real-panel valid extraction passes (worktree)' 0 "$dir" recovery-panel base --worktree
+  git_t -C "$dir" commit -qm 'real valid extract'
+  expect 'real-panel valid extraction passes (committed)' 0 "$dir" recovery-panel base
+
+  dir=$(rp_real_repo)
+  put "$dir" lib/recovery/recovery_diagnostics.dart "$real_extracted"
+  put "$dir" lib/recovery/recovery_status_panel.dart "${real_panel/'class RecoveryStatusPanel extends'/'sealed class RecoveryStatusPanel extends'}"
+  expect 'real-panel rejects sealed RecoveryStatusPanel (index)' 1 "$dir" recovery-panel base
+  expect 'real-panel rejects sealed RecoveryStatusPanel (worktree)' 1 "$dir" recovery-panel base --worktree
+  git_t -C "$dir" commit -qm 'real sealed'
+  expect 'real-panel rejects sealed RecoveryStatusPanel (committed)' 1 "$dir" recovery-panel base
+
+  dir=$(rp_real_repo)
+  put "$dir" lib/recovery/recovery_diagnostics.dart "$real_extracted"
+  put "$dir" lib/recovery/recovery_status_panel.dart "${real_panel/', super.key}'/'}'}"
+  expect 'real-panel rejects missing key parameter (index)' 1 "$dir" recovery-panel base
+  expect 'real-panel rejects missing key parameter (worktree)' 1 "$dir" recovery-panel base --worktree
+  git_t -C "$dir" commit -qm 'real missing key'
+  expect 'real-panel rejects missing key parameter (committed)' 1 "$dir" recovery-panel base
+fi
+
+# 6. Staged valid move, destination subsequently removed only from working tree
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+put "$dir" lib/recovery/recovery_status_panel.dart "$rp_panel"
+rm -f "$dir/lib/recovery/recovery_status_panel.dart"
+expect 'staged valid move with working-tree dest removed passes index' 0 "$dir" recovery-panel base
+expect 'staged valid move with working-tree dest removed fails worktree' 1 "$dir" recovery-panel base --worktree
+
+# 7. Wholly unstaged move to untracked destination fails --worktree; passes once destination is staged
+dir=$(rp_repo)
+printf '%s' "$rp_extracted" >"$dir/lib/recovery/recovery_diagnostics.dart"
+mkdir -p "$dir/lib/recovery"
+printf '%s' "$rp_panel" >"$dir/lib/recovery/recovery_status_panel.dart"
+expect 'wholly unstaged move with untracked destination passes intact index' 0 "$dir" recovery-panel base
+expect 'wholly unstaged move with untracked destination fails worktree preview' 1 "$dir" recovery-panel base --worktree
+git_t -C "$dir" add -- lib/recovery/recovery_status_panel.dart
+expect 'unstaged diagnostics removal with staged tracked destination passes worktree preview' 0 "$dir" recovery-panel base --worktree
+
+# 8. Staged extraction with untracked destination fails both views; symlink entry rejected
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+mkdir -p "$dir/lib/recovery"
+printf '%s' "$rp_panel" >"$dir/lib/recovery/recovery_status_panel.dart"
+expect 'untracked destination on disk fails index view' 1 "$dir" recovery-panel base
+expect 'untracked destination on disk with staged extraction fails worktree view' 1 "$dir" recovery-panel base --worktree
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+symblob=$(printf 'recovery_diagnostics.dart' | git_t -C "$dir" hash-object -w --stdin)
+git_t -C "$dir" update-index --add --cacheinfo "120000,$symblob,lib/recovery/recovery_status_panel.dart"
+expect 'symlink index entry at destination rejected' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_base/$'import \'package:flutter/material.dart\';'/$'import \'package:flutter/material.dart\';\nexport \'package:atomic_notes/recovery/recovery_status_panel.dart\' show RecoveryStatusPanel;'}"
+put "$dir" lib/recovery/recovery_status_panel.dart "$rp_panel"
+expect 'recovery-panel rejects duplicate re-export when widget remains unextracted' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" test/recovery/recovery_diagnostics_test.dart '// panel state/action test'
+expect 'recovery-panel grants test update when diagnostics untouched' 0 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/this.pendingWrites = 0/this.pendingWrites = 1}"
+expect 'recovery-panel rejects RecoveryFacts edit' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/'vault_locked'/'tampered'}"
+expect 'recovery-panel rejects RecoveryDiagnostics diagnose edit' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"jsonEncode({'v': 1})"/"jsonEncode({'v': 2})"}"
+expect 'recovery-panel rejects redactedReport edit' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/unlockVault, retrySync, none/unlockVault, retrySync, nuke, none}"
+expect 'recovery-panel rejects RecoveryAction enum edit' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/$'import \'package:atomic_notes/recovery/record_integrity.dart\';\n'/}"
+expect 'recovery-panel rejects dropping required base import' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"export 'package:atomic_notes/recovery/recovery_status_panel.dart'"/$'import \'package:atomic_notes/security/vault.dart\';\nexport \'package:atomic_notes/recovery/recovery_status_panel.dart\''}"
+expect 'recovery-panel rejects security import in diagnostics' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"export 'package:atomic_notes/recovery/recovery_status_panel.dart'"/$'import \'package:atomic_notes/api/atomic_notes_api.dart\';\nexport \'package:atomic_notes/recovery/recovery_status_panel.dart\''}"
+expect 'recovery-panel rejects api import in diagnostics' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/'/// Actionable recovery diagnostics'/$'const _evil = 1;\n/// Actionable recovery diagnostics'}"
+expect 'recovery-panel rejects code inserted before core' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/$'\n    show RecoveryStatusPanel;'/;}"
+expect 'recovery-panel rejects unfiltered export without show' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/'show RecoveryStatusPanel;'/'show RecoveryStatusPanel; // sneaky'}"
+expect 'recovery-panel rejects trailing text on directive line' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted}"$'void extraTopLevel() {}\n'
+expect 'recovery-panel rejects code appended after RecoveryDiagnostics' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/$'jsonEncode({\'v\': 1});\n}'/$'jsonEncode({\'v\': 1});\n} void leak() {}'}"
+expect 'recovery-panel rejects member on RecoveryDiagnostics closing line' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_base/'const SizedBox()'/"const Text('edited in place')"}"
+expect 'recovery-panel rejects in-place widget edit without extraction' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted}"$'final broken = \'never closed;\n'
+expect 'recovery-panel fails closed on unparseable diagnostics' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "${rp_extracted/"export 'package:atomic_notes/recovery/recovery_status_panel.dart'"/$'import \'package:atomic_notes/theme/app_tokens.dart\';\nexport \'package:atomic_notes/recovery/recovery_status_panel.dart\''}"
+expect 'recovery-panel rejects keeping app_tokens after extraction' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+stage "$dir" lib/recovery/restore_coordinator.dart
+expect 'recovery-panel rejects restore_coordinator' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+stage "$dir" lib/database/notes_repository.dart
+expect 'recovery-panel rejects storage repository' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+stage "$dir" lib/recovery/recovery_page.dart
+expect 'recovery-panel rejects recovery_page' 1 "$dir" recovery-panel base
+
+dir=$(rp_repo)
+put "$dir" lib/recovery/recovery_diagnostics.dart "$rp_extracted"
+printf '%s\n' "${rp_extracted/this.pendingWrites = 0/this.pendingWrites = 9}" >"$dir/lib/recovery/recovery_diagnostics.dart"
+expect 'recovery-panel staged ok, unstaged core edit caught by --worktree' 1 "$dir" recovery-panel base --worktree
+
+case_manifest 'recovery-panel refuses manifest' recovery-panel 2 'test/a_test.dart' lib/recovery/recovery_status_panel.dart
+
 dir=$(region_repo)
 edit_repo "$dir" 'final list = <Note>[];' 'final list = <Note>[]; // edited'
 expect 'visible() body edit' 0 "$dir" state base
@@ -645,6 +1107,7 @@ expect 'unknown base' 2 "$dir" page no-such-ref
 expect 'bad option' 2 "$dir" page base --all
 expect 'missing base' 2 "$dir" page
 expect 'empty diff' 0 "$dir" foundation base
+expect 'empty recovery-panel diff' 0 "$dir" recovery-panel base
 
 # ---- the checker's own tree mode (only when run from a repository) --------------------
 
