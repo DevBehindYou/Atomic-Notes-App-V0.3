@@ -1,20 +1,85 @@
 // The theme choice (redesign ADR-004): box `appearanceBox`, key `themeMode`,
 // absent or unknown = System, read at startup once switching is enabled.
 
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:atomic_notes/api/atomic_notes_api.dart';
 import 'package:atomic_notes/appearance/appearance_controller.dart';
 import 'package:atomic_notes/appearance/appearance_preferences.dart';
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/notes_repository.dart';
 import 'package:atomic_notes/database/sync_status.dart';
+import 'package:atomic_notes/main.dart' show MyApp;
+import 'package:atomic_notes/page/settings_page.dart';
+import 'package:atomic_notes/profile/profile_store.dart';
+import 'package:atomic_notes/state/notes/notes_bloc.dart';
+import 'package:atomic_notes/state/profile/profile_cubit.dart';
+import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/ui/buttons/atomic_button.dart';
+import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../logout_orchestration_test.dart' show LogoutTestApi;
 import '../notes_repository_lifecycle_test.dart' show TestVault;
+import '../support/fake_energy_store.dart';
+
+class _MemorySecureStorage extends FlutterSecureStorage {
+  _MemorySecureStorage(this.values) : super();
+
+  final Map<String, String> values;
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async =>
+      values[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    values.remove(key);
+  }
+}
 
 void main() {
   group('stored value', () {
@@ -127,12 +192,19 @@ void main() {
   });
 
   group('controller', () {
-    test('stays light while theme switching is disabled', () {
-      expect(kAtomicThemeSwitchingEnabled, isFalse);
-      final controller = AppearanceController(
+    test('enables switching by default in M9 and honors disabled override', () {
+      expect(kAtomicThemeSwitchingEnabled, isTrue);
+      final enabled = AppearanceController(
           store: MemoryAppearanceStore(AppearanceMode.dark));
-      expect(controller.value, AppearanceMode.dark);
-      expect(controller.themeMode, ThemeMode.light);
+      expect(enabled.value, AppearanceMode.dark);
+      expect(enabled.themeMode, ThemeMode.dark);
+
+      final rollback = AppearanceController(
+        store: MemoryAppearanceStore(AppearanceMode.dark),
+        themeSwitchingEnabled: false,
+      );
+      expect(rollback.value, AppearanceMode.dark);
+      expect(rollback.themeMode, ThemeMode.light);
     });
 
     test('maps each mode once switching is enabled', () {
@@ -226,7 +298,8 @@ void main() {
               theme: ThemeData(brightness: Brightness.light),
               darkTheme: ThemeData(brightness: Brightness.dark),
               home: Builder(
-                  builder: (context) => Text(Theme.of(context).brightness.name)),
+                  builder: (context) =>
+                      Text(Theme.of(context).brightness.name)),
             ),
           );
         }),
@@ -240,5 +313,336 @@ void main() {
     await tester.pump();
     expect(find.text('light'), findsOneWidget);
     expect(outerBuilds, 1);
+  });
+
+  group('production MyApp root', () {
+    late Directory directory;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('atomic-myapp-root-');
+      Hive.init(directory.path);
+      await Hive.openBox<bool>('authBox');
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      await directory.delete(recursive: true);
+    });
+
+    testWidgets(
+        'reduced motion via MediaQuery switches MyApp theme in one frame',
+        (tester) async {
+      final controller = AppearanceController(
+          store: MemoryAppearanceStore(AppearanceMode.light));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MyApp(appearance: controller),
+      ));
+      await tester.pumpAndSettle();
+
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeAnimationDuration, Duration.zero);
+      expect(app.theme?.extension<AtomicColors>(), same(AtomicColors.light));
+      expect(app.darkTheme?.extension<AtomicColors>(), same(AtomicColors.dark));
+
+      final blocsBefore = tester.widget<BlocProvider<NotesBloc>>(
+          find.byType(BlocProvider<NotesBloc>));
+
+      BuildContext scaffoldContext() =>
+          tester.element(find.byType(Scaffold).first);
+      expect(Theme.of(scaffoldContext()).extension<AtomicColors>()!.canvas,
+          AtomicColors.light.canvas);
+
+      await controller.setMode(AppearanceMode.dark);
+      await tester.pump();
+      expect(Theme.of(scaffoldContext()).brightness, Brightness.dark);
+      expect(Theme.of(scaffoldContext()).extension<AtomicColors>()!.canvas,
+          AtomicColors.dark.canvas);
+      final darkOverlay = tester
+          .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+              find.byType(AnnotatedRegion<SystemUiOverlayStyle>).first)
+          .value;
+      expect(darkOverlay.systemNavigationBarColor, AtomicColors.dark.canvas);
+      expect(darkOverlay.systemNavigationBarIconBrightness, Brightness.light);
+
+      // Appearance updates never recreate top-level providers.
+      expect(
+          identical(
+              blocsBefore,
+              tester.widget<BlocProvider<NotesBloc>>(
+                  find.byType(BlocProvider<NotesBloc>))),
+          isTrue);
+
+      await controller.setMode(AppearanceMode.light);
+      await tester.pump();
+      expect(Theme.of(scaffoldContext()).brightness, Brightness.light);
+      expect(Theme.of(scaffoldContext()).extension<AtomicColors>()!.canvas,
+          AtomicColors.light.canvas);
+    });
+
+    testWidgets(
+        'platform accessibilityFeatures reduced motion toggles Duration.zero on bare MyApp',
+        (tester) async {
+      final controller = AppearanceController(
+          store: MemoryAppearanceStore(AppearanceMode.light));
+      addTearDown(controller.dispose);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+      await tester.pumpWidget(MyApp(appearance: controller));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<MaterialApp>(find.byType(MaterialApp))
+              .themeAnimationDuration,
+          kThemeAnimationDuration);
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      expect(
+          tester
+              .widget<MaterialApp>(find.byType(MaterialApp))
+              .themeAnimationDuration,
+          Duration.zero);
+
+      await controller.setMode(AppearanceMode.dark);
+      await tester.pump();
+      final ctx = tester.element(find.byType(Scaffold).first);
+      expect(Theme.of(ctx).extension<AtomicColors>()!.canvas,
+          AtomicColors.dark.canvas);
+    });
+
+    testWidgets(
+        'full motion crossfades MyApp theme over kThemeAnimationDuration',
+        (tester) async {
+      final controller = AppearanceController(
+          store: MemoryAppearanceStore(AppearanceMode.light));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(MyApp(appearance: controller));
+      await tester.pumpAndSettle();
+
+      expect(
+          tester
+              .widget<MaterialApp>(find.byType(MaterialApp))
+              .themeAnimationDuration,
+          kThemeAnimationDuration);
+
+      await controller.setMode(AppearanceMode.dark);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final ctx = tester.element(find.byType(Scaffold).first);
+      final midCanvas = Theme.of(ctx).extension<AtomicColors>()!.canvas;
+      expect(midCanvas, isNot(AtomicColors.light.canvas));
+      expect(midCanvas, isNot(AtomicColors.dark.canvas));
+
+      await tester.pumpAndSettle();
+      expect(Theme.of(ctx).extension<AtomicColors>()!.canvas,
+          AtomicColors.dark.canvas);
+    });
+  });
+
+  testWidgets(
+      'full Settings logout integration clears auth/notes and preserves appearanceBox',
+      (tester) async {
+    late Directory directory;
+    late Box<bool> authBox;
+    late Box notesBox;
+    late ApiClient api;
+    late NotesRepository repo;
+    late NotesBloc notesBloc;
+    late ProfileCubit profileCubit;
+    late AppearanceController appearance;
+    late FakeEnergyStore energyStore;
+    final paths = <String>[];
+    var sessionEndedEvents = 0;
+
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp('atomic-full-logout-');
+      Hive.init(directory.path);
+      final store = await HiveAppearanceStore.open();
+      appearance = AppearanceController(store: store);
+      expect(await appearance.setMode(AppearanceMode.dark), isTrue);
+    });
+
+    authBox = await Hive.openBox<bool>('authBox', bytes: Uint8List(0));
+    await authBox.put('isAuthOn', true);
+    SyncStatusHelper.syncBox =
+        await Hive.openBox<bool>('syncBox', bytes: Uint8List(0));
+    await SyncStatusHelper.setSyncStatus(true);
+    notesBox = await Hive.openBox('logout-full-notes', bytes: Uint8List(0));
+
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      paths.add('${request.method} $path');
+      if (path == '/api/notes/logout-capability') {
+        return http.Response(jsonEncode({'available': true}), 200);
+      }
+      if (path == '/api/notes/logout-attempt') {
+        final body = jsonDecode(request.body) as Map;
+        return http.Response(
+            jsonEncode({
+              'attemptId': body['attemptId'],
+              'funding': 'emergency',
+              'batches': 1,
+              'costPerBatch': 0,
+            }),
+            200);
+      }
+      if (path == '/api/notes/push') {
+        final body = jsonDecode(request.body) as Map;
+        final rows = (body['rows'] as List).cast<Map>();
+        return http.Response(
+            jsonEncode({
+              'results': [
+                for (final row in rows)
+                  {
+                    'id': row['id'],
+                    'ok': true,
+                    'version': (row['base_version'] as int) + 1,
+                    'seq': 1,
+                    'updated_at': '2026-12-06T12:00:00.000Z',
+                  }
+              ],
+              'charged': 0,
+              'refunded': 0,
+            }),
+            200);
+      }
+      if (path == '/api/notes/logout-attempt/complete') {
+        final body = jsonDecode(request.body) as Map;
+        return http.Response(
+            jsonEncode({
+              'ok': true,
+              'attemptId': body['attemptId'],
+              'state': 'completed',
+            }),
+            200);
+      }
+      if (path == '/api/auth/logout') {
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_path'}), 404);
+    });
+
+    final storage = _MemorySecureStorage({
+      'atomic_api_session_token': 'fixture-logout-token',
+      'atomic_api_user_id': newId(),
+      'atomic_api_user_email': 'appearance@example.test',
+    });
+    api = ApiClient.forTest(
+      client: client,
+      storage: storage,
+      baseUrl: Uri.parse('https://fixture.invalid/api'),
+    );
+    await api.init();
+    repo = NotesRepository.forTest(
+      box: notesBox,
+      api: api,
+      vault: TestVault(),
+      checkConnectivity: () async {
+        paths.add('CONN');
+        return [ConnectivityResult.wifi];
+      },
+    );
+    await repo.start();
+    await repo.save(Note.create()
+      ..title = 'Unsynced note'
+      ..body = 'Sync before logout');
+
+    energyStore = FakeEnergyStore();
+    notesBloc = NotesBloc(
+      source: repo,
+      isSyncEnabled: () => true,
+      isOnline: () async => true,
+    );
+    profileCubit = ProfileCubit(store: ProfileStore.instance);
+
+    final sub = api.onSessionEnded.listen((_) => sessionEndedEvents++);
+    addTearDown(() async {
+      await sub.cancel();
+    });
+
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<NotesBloc>.value(value: notesBloc),
+          BlocProvider<ProfileCubit>.value(value: profileCubit),
+        ],
+        child: AppearanceScope(
+          controller: appearance,
+          child: MaterialApp(
+            home: SettingsPage(
+              api: api,
+              repository: repo,
+              energy: energyStore,
+              isSyncOn: () => true,
+              isEncryptionOn: () => false,
+              handle: () => '@owner',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-logout')),
+      300,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('settings-list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-logout')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AtomicDialog<bool>), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(AtomicButton, 'Log out'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(AtomicDialog<bool>), findsNothing);
+
+    for (var i = 0; i < 140 && (api.isSignedIn || notesBox.isNotEmpty); i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+
+    expect(
+        paths,
+        containsAll([
+          'CONN',
+          'GET /api/notes/logout-capability',
+          'POST /api/notes/logout-attempt',
+          'POST /api/notes/push',
+          'POST /api/notes/logout-attempt/complete',
+        ]));
+    expect(sessionEndedEvents, 1);
+    expect(api.isSignedIn, isFalse);
+    expect(authBox.get('isAuthOn'), isFalse);
+    expect(SyncStatusHelper.isSyncOn, isTrue);
+    expect(notesBox.isEmpty, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await notesBloc.close();
+      await profileCubit.close();
+      energyStore.dispose();
+      appearance.dispose();
+      await repo.stop();
+      repo.dispose();
+      await Hive.close();
+
+      final reopened = await HiveAppearanceStore.open();
+      expect(reopened.read(), AppearanceMode.dark);
+      final nextController = AppearanceController();
+      await nextController.init();
+      expect(nextController.value, AppearanceMode.dark);
+      expect(nextController.themeMode, ThemeMode.dark);
+      nextController.dispose();
+
+      await Hive.close();
+      await directory.delete(recursive: true);
+    });
   });
 }

@@ -116,6 +116,26 @@ void main() {
           t.spans.singleWhere((s) => s.step == StartupStep.appearance).outcome,
           StartupOutcome.error);
     });
+
+    test('production StartupServices enables themeSwitchingEnabled after M9',
+        () async {
+      const prod = StartupServices();
+      expect(prod.themeSwitchingEnabled, isTrue);
+
+      final services = _Services()
+        ..themeSwitchingEnabled = prod.themeSwitchingEnabled;
+      final t = trace();
+      await runStartupSequence(services, t);
+      expect(services.calls, withTheme);
+      expect(
+        services.calls.indexOf('appearance'),
+        services.calls.indexOf('box:authBox') + 1,
+      );
+      expect(
+        services.calls.indexOf('appearance'),
+        lessThan(services.calls.indexOf('screenSecurity')),
+      );
+    });
   });
 
   test('each step waits for the previous one to finish', () async {

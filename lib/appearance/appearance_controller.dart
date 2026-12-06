@@ -3,11 +3,9 @@ import 'package:flutter/material.dart';
 
 /// Whether the app may leave the light theme yet.
 ///
-/// The redesign moves screens to theme-aware colours over several changes.
-/// Until M9 finishes that move, screens still painting fixed light colours
-/// would break in dark mode, so the theme stays light, the picker stays
-/// hidden and startup does not read the stored choice. M9 flips this.
-const bool kAtomicThemeSwitchingEnabled = false;
+/// Every screen and overlay has migrated onto [AtomicColors] and theme-aware
+/// styles, so M9 enables light/dark/system switching and startup restoration.
+const bool kAtomicThemeSwitchingEnabled = true;
 
 /// Holds the person's [AppearanceMode] and maps it to a [ThemeMode].
 ///
