@@ -311,6 +311,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return MultiBlocListener(
       listeners: [
         BlocListener<NotesBloc, NotesState>(
@@ -370,7 +371,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerFloat,
-          floatingActionButton: selecting ? null : const _NewNoteButton(),
+          floatingActionButton:
+              selecting || keyboardVisible ? null : const _NewNoteButton(),
         ),
       ),
     );
@@ -406,6 +408,9 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onCloseSearch;
 
   static const String title = 'Notes';
+
+  // Includes Cancel, both field icons and enough space to read the query.
+  static const double _minSearchSlotWidth = 288;
 
   @override
   Widget build(BuildContext context) {
@@ -466,9 +471,8 @@ class _TopBar extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Each action is a 48 dp target, 4 dp apart; the search button
-        // counts even while it is hidden, so opening the search never moves
-        // the actions to another line.
+        // Each action is a 48 dp target, 4 dp apart. The open search
+        // field replaces the search button and needs room for its controls.
         final count = actions.length + 1;
         final actionsWidth =
             count * AtomicSpace.x12 + (count - 1) * AtomicSpace.x1;
@@ -481,7 +485,13 @@ class _TopBar extends StatelessWidget {
         final fits = painter.width + AtomicSpace.x2 + actionsWidth <=
             constraints.maxWidth;
         painter.dispose();
-        if (actions.isNotEmpty && (width < 360 || !fits)) {
+        final searchActionsWidth =
+            actionsWidth - AtomicSpace.x12 - AtomicSpace.x1;
+        final searchNeedsOwnLine = open &&
+            _minSearchSlotWidth + AtomicSpace.x2 + searchActionsWidth >
+                constraints.maxWidth;
+        if (actions.isNotEmpty &&
+            (width < 360 || !fits || searchNeedsOwnLine)) {
           return Column(
             key: const ValueKey('home-top-bar-stacked'),
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -523,6 +523,23 @@ void main() {
       expect(find.text('Trip'), findsNothing);
     });
 
+    testWidgets('the Android keyboard leaves search results clear of the FAB',
+        (tester) async {
+      await _pump(tester, size: const Size(393, 894), theme: AtomicTheme.dark);
+      await _openSearch(tester);
+      await tester.enterText(find.byType(TextField), 'rocket');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 328 * 3);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(find.text('Ideas'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-new-note')).hitTestable(),
+          findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-new-note')).hitTestable(),
+          findsOneWidget);
+    });
+
     testWidgets('opening the keyboard keeps the header and the search focus',
         (tester) async {
       await _pump(tester);
@@ -837,6 +854,29 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('physical phone search with bundled fonts', () {
+    testWidgets(
+        'phone search keeps room to read the query after clearing appears',
+        (tester) async {
+      await tester.runAsync(() async {
+        final fonts = FontLoader('Figtree');
+        for (final weight in ['Light', 'Regular', 'SemiBold']) {
+          fonts.addFont(rootBundle.load('assets/fonts/Figtree-$weight.ttf'));
+        }
+        await fonts.load();
+      });
+      await _pump(tester, size: const Size(393, 894), theme: AtomicTheme.dark);
+      expect(find.byKey(const ValueKey('home-top-bar')), findsOneWidget);
+      await _openSearch(tester);
+      await tester.enterText(find.byType(TextField), 'rocket');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      expect(tester.getSize(find.byType(EditableText)).width,
+          greaterThanOrEqualTo(100));
+      expect(_semantics('Settings and profile').hitTestable(), findsOneWidget);
     });
   });
 }
