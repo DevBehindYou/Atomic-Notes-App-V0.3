@@ -6,13 +6,24 @@ on:
       - 'android/app/src/debug/**'
       - 'android/app/src/profile/**'
       - '.github/workflows/device-acceptance.yml'
+      - 'tool/check_workflow_packaging.py'
+      - 'tool/test_check_workflow_packaging.py'
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Reviewed pinned App commit SHA (baseline 6fc081b7 or candidate 01126a9b)'
+        required: true
+        type: choice
+        options:
+          - 6fc081b7ca0b3e3b0f1e23288d59fcc82a2f04bf
+          - 01126a9b0f1bd6b556340d4348ce3cb4dccf4770
 permissions:
   contents: read
 jobs:
-  # Android packaging is explicit opt-in: the acceptance APKs are built and
-  # uploaded only when the repository variable ATOMIC_ANDROID_PACKAGING is
-  # 'enabled'. The bootstrap and guard tests always run, without packaging.
+  # Android packaging is explicit opt-in: acceptance APKs are built only via
+  # manual workflow_dispatch from trusted main after guard-tests passes, when
+  # ATOMIC_ANDROID_PACKAGING is 'enabled' and inputs.source_ref matches one of
+  # the two reviewed full SHAs.
   packaging-deferred:
     name: Android packaging deferred (no APK built)
     if: vars.ATOMIC_ANDROID_PACKAGING != 'enabled'
@@ -33,6 +44,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Verify workflow packaging policy and tests
+        run: |
+          python3 tool/test_check_workflow_packaging.py
+          python3 tool/check_workflow_packaging.py
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.8'
@@ -47,17 +62,50 @@ jobs:
 
   build:
     name: Acceptance ${{ matrix.mode }} APK
-    if: vars.ATOMIC_ANDROID_PACKAGING == 'enabled'
+    needs: guard-tests
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.fork == false &&
+      vars.ATOMIC_ANDROID_PACKAGING == 'enabled'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         mode: [debug, profile]
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Validate pinned source revision as data before checkout
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          python3 - <<'PY'
+          import os
+          allowed = {
+              '6fc081b7ca0b3e3b0f1e23288d59fcc82a2f04bf',
+              '01126a9b0f1bd6b556340d4348ce3cb4dccf4770',
+          }
+          ref = os.environ.get('SOURCE_REF', '').strip()
+          if ref not in allowed:
+              raise SystemExit(f'Refused unreviewed or empty source_ref: {ref!r}')
+          PY
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.source_ref }}
           persist-credentials: false
+      - name: Confirm checked-out HEAD matches pinned source revision
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$SOURCE_REF" ]; then
+            echo "::error::Checkout HEAD ($actual) != pinned source_ref ($SOURCE_REF)"
+            exit 1
+          fi
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -71,18 +119,115 @@ jobs:
         run: |
           cp lib/authentication/auth_services/cred.example.dart lib/authentication/auth_services/cred.dart
           flutter pub get --enforce-lockfile
-      - name: Verify guarded acceptance bootstrap
+      - name: Verify guarded acceptance bootstrap on checked-out revision
         run: flutter test --no-pub test/mascot/device_acceptance_guard_test.dart test/mascot/device_acceptance_bootstrap_test.dart
       - name: Build localhost-only synthetic acceptance target
-        run: >-
-          flutter build apk --${{ matrix.mode }} --no-pub
-          --target tool/device_acceptance/main.dart
-          --build-number 2010
-          --dart-define=ATOMIC_DEVICE_ACCEPTANCE=true
-          --dart-define=API_BASE_URL=http://127.0.0.1:24139/api
+        run: |
+          flutter build apk --${{ matrix.mode }} --no-pub \
+            --target tool/device_acceptance/main.dart \
+            --build-number 2010 \
+            --dart-define=ATOMIC_DEVICE_ACCEPTANCE=true \
+            --dart-define=API_BASE_URL=http://127.0.0.1:24139/api
+      - name: Verify APK identity, signer and emit provenance manifest
+        env:
+          BUILD_MODE: ${{ matrix.mode }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          TRUSTED_WORKFLOW_COMMIT: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-$BUILD_MODE.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/acceptance-badging.txt"
+          "$APKSIGNER" verify --verbose --print-certs-pem "$APK" > "$RUNNER_TEMP/acceptance-certs.txt"
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, shutil, subprocess, zipfile
+          from pathlib import Path
+          temp = Path(os.environ['RUNNER_TEMP'])
+          badging = (temp / 'acceptance-badging.txt').read_text()
+          certs = (temp / 'acceptance-certs.txt').read_text()
+          def require(cond, msg):
+              if not cond:
+                  raise SystemExit(msg)
+          pkg = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
+          require(pkg is not None, 'Missing APK package metadata.')
+          package_id, version_code, version_name = pkg.groups()
+          require(package_id == 'com.notes.atomic', f'Unexpected package: {package_id}')
+          require(version_code == '2010', f'Unexpected versionCode: {version_code}')
+          require("application-label:'Atomic Test'" in badging.splitlines(), 'Unexpected label.')
+          require(re.search(r"^launchable-activity: name='com.notes.atomic.MainActivity' ", badging, re.M), 'Wrong launcher activity.')
+          native_codes = re.findall(r"^native-code:\s*(.+)$", badging, re.M)
+          signer_count_is_one = [line for line in certs.splitlines() if line.startswith('Number of signers:')] == ['Number of signers: 1']
+          require(signer_count_is_one, 'Expected exactly one distinct APK signer.')
+          blocks = re.findall(r'-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END CERTIFICATE-----', certs)
+          require(0 < len(blocks) <= 4 and certs.count('-----BEGIN CERTIFICATE-----') == len(blocks)
+                  and certs.count('-----END CERTIFICATE-----') == len(blocks), 'Missing or malformed signing certificate.')
+          der_certs = {base64.b64decode(re.sub(r'\s+', '', b), validate=True) for b in blocks}
+          require(len(der_certs) == 1, 'Expected one distinct signing certificate.')
+          der = der_certs.pop()
+          require(0 < len(der) <= 16384, 'Malformed signing certificate size.')
+          fingerprints = {
+              'SHA-1': ':'.join(re.findall('..', hashlib.sha1(der).hexdigest().upper())),
+              'SHA-256': ':'.join(re.findall('..', hashlib.sha256(der).hexdigest().upper())),
+          }
+          mode = os.environ['BUILD_MODE']
+          apk = Path(f'build/app/outputs/flutter-apk/app-{mode}.apk')
+          endpoint = b'http://127.0.0.1:24139/api'
+          harness_msg = b'Device acceptance server unavailable. Check the USB test connection.'
+          found_endpoint = False
+          found_harness = False
+          with zipfile.ZipFile(apk) as arc:
+              for entry in arc.infolist():
+                  require(not re.search(r'(^|/)(key\.properties|[^/]+\.(jks|keystore))$', entry.filename, re.I), 'Keystore bundled.')
+                  data = arc.read(entry)
+                  require(not re.search(rb'GOCSPX-[A-Za-z0-9_-]+|-----BEGIN (?:RSA |EC |ENCRYPTED )?PRIVATE KEY-----', data), 'Secret bundled.')
+                  found_endpoint |= endpoint in data
+                  found_harness |= harness_msg in data
+          supplemental = {
+              'loopbackEndpointObserved': found_endpoint,
+              'acceptanceHarnessStringObserved': found_harness,
+              'keystoreAndSecretPatternScanClean': True,
+          }
+          source_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          require(source_commit == os.environ['SOURCE_REF'], 'Source commit mismatch.')
+          workflow_commit = os.environ.get('TRUSTED_WORKFLOW_COMMIT', '').strip()
+          require(bool(re.fullmatch(r'[0-9a-f]{40}', workflow_commit)), 'Missing trusted GITHUB_WORKFLOW_SHA.')
+          sdk_raw = subprocess.check_output(['flutter', '--version', '--machine'], text=True)
+          sdk_json = json.loads(sdk_raw[sdk_raw.find('{'):])
+          provenance = {
+              'package': package_id,
+              'label': 'Atomic Test',
+              'mode': mode,
+              'abi': native_codes[0] if native_codes else 'unknown',
+              'versionName': version_name,
+              'versionCode': int(version_code),
+              'apkSha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
+              'signerCountIsOne': signer_count_is_one,
+              'certificateFingerprints': fingerprints,
+              'sourceCommit': source_commit,
+              'trustedWorkflowRef': os.environ['GITHUB_WORKFLOW_REF'],
+              'trustedWorkflowCommit': workflow_commit,
+              'runId': os.environ['GITHUB_RUN_ID'],
+              'runNumber': os.environ['GITHUB_RUN_NUMBER'],
+              'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'runUrl': f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              'entrypoint': 'tool/device_acceptance/main.dart',
+              'buildFlags': [f'--{mode}', '--no-pub', '--build-number=2010',
+                             '--dart-define=ATOMIC_DEVICE_ACCEPTANCE=true',
+                             '--dart-define=API_BASE_URL=http://127.0.0.1:24139/api'],
+              'supplementalScans': supplemental,
+              'flutterSdk': sdk_json,
+          }
+          out = Path('acceptance-artifact')
+          out.mkdir(exist_ok=True)
+          shutil.copy2(apk, out / f'app-{mode}.apk')
+          (out / f'acceptance-provenance-{mode}.json').write_text(json.dumps(provenance, indent=2) + '\n')
+          PY
       - uses: actions/upload-artifact@v6
         with:
           name: atomic-notes-device-acceptance-${{ matrix.mode }}
-          path: build/app/outputs/flutter-apk/app-${{ matrix.mode }}.apk
+          path: |
+            acceptance-artifact/app-${{ matrix.mode }}.apk
+            acceptance-artifact/acceptance-provenance-${{ matrix.mode }}.json
           if-no-files-found: error
           retention-days: 1
