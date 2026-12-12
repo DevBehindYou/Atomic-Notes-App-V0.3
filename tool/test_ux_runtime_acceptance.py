@@ -68,6 +68,25 @@ class UxRuntimeAcceptanceAmendedTest(unittest.TestCase):
             )
             self.assertEqual(parsed["runId"], "102")
 
+    def test_one_workflow_run_cannot_represent_both_builds(self):
+        with self.assertRaises(RuntimeError):
+            acc.correlate_dispatch_runs(
+                {"6fc081b7": 101, "01126a9b": 101},
+                [{"id": 101, "status": "completed"}],
+            )
+
+    def test_uncertain_package_list_never_reports_a_free_slot(self):
+        for line in (
+            "package:/data/app/atomic/base.apk=com.notes.atomic",
+            "package:com.notes.atomic:invalid",
+            "package:com.notes.\tatomic",
+            "package:com..atomic",
+        ):
+            with self.subTest(line=line), self.assertRaises(RuntimeError):
+                acc.assert_acceptance_slot_available(
+                    "package:com.notes.atomic.staging\n" + line
+                )
+
     def test_exact_package_slot_staging_only_vs_occupied_or_uncertain(self):
         staging_only = acc.assert_acceptance_slot_available(
             "package:com.android.chrome\npackage:com.notes.atomic.staging\n"

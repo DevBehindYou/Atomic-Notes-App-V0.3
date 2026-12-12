@@ -84,6 +84,8 @@ def correlate_dispatch_runs(
     observed_runs: list[dict],
 ) -> dict[str, dict]:
     """Bind each source SHA explicitly to its unique run_id before wait/download."""
+    if len(set(expected_dispatches.values())) != len(expected_dispatches):
+        raise RuntimeError("Each source commit needs a distinct workflow run")
     correlated: dict[str, dict] = {}
     by_id = {int(r["id"]): r for r in observed_runs if "id" in r}
     for source_sha, run_id in expected_dispatches.items():
@@ -179,8 +181,10 @@ def parse_exact_packages(pm_output: str, *, exit_code: int = 0) -> set[str]:
             continue
         if not line.startswith("package:"):
             raise RuntimeError(f"SLOT_STATUS_UNCERTAIN: unexpected pm line {line!r}")
-        pkg = line[len("package:"):].split("=", 1)[0].strip()
-        if not pkg or " " in pkg:
+        # Only plain package names are expected. With pm -f the left side
+        # of "=" is a path, which can hide an occupied acceptance slot.
+        pkg = line[len("package:"):]
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)*", pkg):
             raise RuntimeError(f"SLOT_STATUS_UNCERTAIN: malformed package line {line!r}")
         packages.add(pkg)
         saw_valid_line = True
