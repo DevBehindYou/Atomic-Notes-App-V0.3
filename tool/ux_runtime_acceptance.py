@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from datetime import datetime
 import hashlib
 import json
 import math
@@ -18,7 +19,8 @@ import uuid
 
 MAX_SERVER_WIRE_BYTES = 400_000
 MAX_SERVER_BODY_CHARS = 262_144
-MAX_APP_IMAGE_BYTES = 180 * 1024
+MAX_NOTE_IMAGE_BYTES = 180_000
+MAX_LEGACY_JPEG_BYTES = 60 * 1024
 FRAME_RING_CAPACITY = 1200
 ACCEPTANCE_DEVICE_PORT = 24139
 PACKAGE_SLOT = "com.notes.atomic"
@@ -318,7 +320,11 @@ def analyze_frame_window(
     except (ValueError, RuntimeError) as exc:
         return {"status": "CLOCK_ALIGNMENT_UNVERIFIED", "detail": str(exc)}
 
-    ext_count = int(ext_payload.get("frames", 0))
+    if ext_payload.get("mode") != "profile":
+        return {"status": "PROFILE_REQUIRED"}
+    ext_count = ext_payload.get("frames", 0)
+    if type(ext_count) is not int:
+        return {"status": "INVALID_FRAME_COUNT"}
     if ext_count <= 0:
         return {"status": "MISSING_FRAME_DATA", "frames": ext_count}
     if ext_count >= FRAME_RING_CAPACITY:
@@ -337,6 +343,10 @@ def analyze_frame_window(
         if ts < window_start_us or ts > window_end_us:
             out_of_window_count += 1
             continue
+        for key in ("ui_us", "raster_us", "span_us"):
+            duration = ev.get(key)
+            if type(duration) is not int or duration < 0:
+                return {"status": "INVALID_FRAME_DURATION", "field": key}
         seen_ids.add(fid)
         in_window.append(ev)
 
@@ -375,9 +385,9 @@ def analyze_frame_window(
         }
 
     budget = refresh_budget_us(refresh_hz)
-    ui_us = [int(f["ui_us"]) for f in in_window]
-    raster_us = [int(f["raster_us"]) for f in in_window]
-    span_us = [int(f["span_us"]) for f in in_window]
+    ui_us = [f["ui_us"] for f in in_window]
+    raster_us = [f["raster_us"] for f in in_window]
+    span_us = [f["span_us"] for f in in_window]
     n = len(in_window)
     return {
         "status": "OK",
@@ -415,6 +425,46 @@ def analyze_frame_window(
 
 # ---- Server 49435d21 DTOs, paginated pull verification & logout/pending ----
 
+def _jpeg_bytes(block: dict) -> int:
+    """Mirror NoteImageContent.decode for synthetic and saved rich notes."""
+    value = block["image"]
+    if (not isinstance(value, str) or block.get("text") != "" or
+            block.get("checklist") is not False or block.get("done") is not False or
+            block.get("styles") != []):
+        raise ValueError("Invalid image block")
+    data = base64.b64decode(value, validate=True)
+    if (base64.b64encode(data).decode("ascii") != value or
+            not 12 <= len(data) <= MAX_LEGACY_JPEG_BYTES or
+            not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9")):
+        raise ValueError("Invalid JPEG payload")
+
+    offset = 2
+    while offset < len(data) - 2 and data[offset] == 0xff:
+        while offset < len(data) and data[offset] == 0xff:
+            offset += 1
+        if offset >= len(data):
+            break
+        marker = data[offset]
+        offset += 1
+        if marker in (0xda, 0xd9):
+            break
+        if marker == 1 or 0xd0 <= marker <= 0xd7:
+            continue
+        length = int.from_bytes(data[offset:offset + 2], "big")
+        if length < 2 or offset + length > len(data):
+            break
+        if 0xc0 <= marker <= 0xcf and marker not in (0xc4, 0xc8, 0xcc):
+            if length < 8:
+                break
+            height = int.from_bytes(data[offset + 3:offset + 5], "big")
+            width = int.from_bytes(data[offset + 5:offset + 7], "big")
+            if 1 <= min(width, height) and max(width, height) <= 4096 and width * height <= 4194304:
+                return len(data)
+            break
+        offset += length
+    raise ValueError("Invalid JPEG dimensions")
+
+
 def validate_note_wire_row(row: dict) -> None:
     body = row["body"]
     if len(body) > MAX_SERVER_BODY_CHARS:
@@ -430,30 +480,43 @@ def validate_note_wire_row(row: dict) -> None:
         raise ValueError(f"Wire row exceeds {MAX_SERVER_WIRE_BYTES} bytes")
     if row["enc_v"] == 0 and row["items"] and row["items"][0].get("t") == "atomic-notes:rich-document:v2":
         parsed = json.loads(body)
-        for block in parsed.get("blocks", []):
-            if "image" in block:
-                if len(base64.b64decode(block["image"])) > MAX_APP_IMAGE_BYTES:
-                    raise ValueError("Inline image exceeds 180 KB App budget")
+        images = [block for block in parsed["blocks"] if "image" in block]
+        if len(images) > 3 or sum(map(_jpeg_bytes, images)) > MAX_NOTE_IMAGE_BYTES:
+            raise ValueError("Rich note exceeds the three-image or 180,000-byte budget")
 
 
 def verify_paginated_pull_readback(pages: list[dict], expected_ids: set[str], reported_count: int) -> dict:
     """Validate advancing numeric nextCursor, unique IDs, and exact Server count match."""
-    if reported_count != len(expected_ids):
+    if not pages:
+        raise RuntimeError("Missing terminal pull page")
+    if type(reported_count) is not int or reported_count != len(expected_ids):
         raise RuntimeError(f"Count mismatch: /count={reported_count} != expected={len(expected_ids)}")
     collected_ids: set[str] = set()
     prev_next_cursor: int | None = None
     for idx, page in enumerate(pages):
+        if not isinstance(page, dict) or type(page.get("hasMore")) is not bool:
+            raise RuntimeError(f"Page {idx} missing boolean hasMore")
+        if not isinstance(page.get("rows"), list) or (page["hasMore"] and not page["rows"]):
+            raise RuntimeError(f"Page {idx} invalid rows")
         cursor = page.get("cursor")
-        if not isinstance(cursor, str) or "T" not in cursor:
-            raise RuntimeError(f"Page {idx} missing ISO timestamp cursor: {cursor!r}")
+        if not isinstance(cursor, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{3})?Z", cursor
+        ):
+            raise RuntimeError(f"Page {idx} missing UTC timestamp cursor")
+        try:
+            datetime.fromisoformat(cursor[:-1])
+        except ValueError as exc:
+            raise RuntimeError(f"Page {idx} invalid date") from exc
         next_cursor = page.get("nextCursor")
-        if not isinstance(next_cursor, int) or next_cursor < 0:
+        if type(next_cursor) is not int or next_cursor < 0:
             raise RuntimeError(f"Page {idx} nextCursor must be non-negative int: {next_cursor!r}")
         if prev_next_cursor is not None and next_cursor <= prev_next_cursor:
             raise RuntimeError(f"Page {idx} nextCursor did not advance: {next_cursor} <= {prev_next_cursor}")
         prev_next_cursor = next_cursor
-        for row in page.get("rows", []):
-            rid = str(row["id"])
+        for row in page["rows"]:
+            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
+                raise RuntimeError(f"Page {idx} invalid note id")
+            rid = row["id"]
             if rid in collected_ids:
                 raise RuntimeError(f"Duplicate note id across paginated pull: {rid}")
             collected_ids.add(rid)
