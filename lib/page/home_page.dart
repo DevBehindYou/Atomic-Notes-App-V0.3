@@ -381,12 +381,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
 // ---- header ---------------------------------------------------------------
 
-/// The Home header row (screens spec, Home 1): the "Notes" title, or the
-/// search field in its place, then the search button and the actions the
-/// shell passes in. At least 64 high. Below 360 dp, or when the title would
-/// not fit beside the actions (large text), the title takes its own line
-/// above them instead of truncating. In selection mode the selection bar
-/// replaces the row.
+/// The Home header row (screens spec, Home 1): the "Notes" title with the
+/// search button and the actions the shell passes in, or the full-width
+/// search field when search is active (hiding header actions cleanly in one
+/// row). At least 64 high. Below 360 dp, or when the title would not fit beside
+/// the actions (large text), the title takes its own line above them instead
+/// of truncating. In selection mode the selection bar replaces the row.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     super.key,
@@ -408,9 +408,6 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onCloseSearch;
 
   static const String title = 'Notes';
-
-  // Includes Cancel, both field icons and enough space to read the query.
-  static const double _minSearchSlotWidth = 288;
 
   @override
   Widget build(BuildContext context) {
@@ -449,7 +446,7 @@ class _TopBar extends StatelessWidget {
       tooltip: 'Search notes',
       onPressed: onOpenSearch,
     );
-    final shown = [if (!open) search, ...actions];
+    final shown = [search, ...actions];
     final buttons = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -471,11 +468,9 @@ class _TopBar extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Each action is a 48 dp target, 4 dp apart. The open search
-        // field replaces the search button and needs room for its controls.
-        final count = actions.length + 1;
-        final actionsWidth =
-            count * AtomicSpace.x12 + (count - 1) * AtomicSpace.x1;
+        // Each action is a 48 dp target, 4 dp apart.
+        final actionsWidth = shown.length * AtomicSpace.x12 +
+            (shown.length - 1) * AtomicSpace.x1;
         final painter = TextPainter(
           text: TextSpan(text: title, style: style),
           textDirection: Directionality.of(context),
@@ -485,13 +480,7 @@ class _TopBar extends StatelessWidget {
         final fits = painter.width + AtomicSpace.x2 + actionsWidth <=
             constraints.maxWidth;
         painter.dispose();
-        final searchActionsWidth =
-            actionsWidth - AtomicSpace.x12 - AtomicSpace.x1;
-        final searchNeedsOwnLine = open &&
-            _minSearchSlotWidth + AtomicSpace.x2 + searchActionsWidth >
-                constraints.maxWidth;
-        if (actions.isNotEmpty &&
-            (width < 360 || !fits || searchNeedsOwnLine)) {
+        if (!open && actions.isNotEmpty && (width < 360 || !fits)) {
           return Column(
             key: const ValueKey('home-top-bar-stacked'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -505,8 +494,10 @@ class _TopBar extends StatelessWidget {
           key: const ValueKey('home-top-bar'),
           children: [
             Expanded(child: slot),
-            const SizedBox(width: AtomicSpace.x2),
-            buttons,
+            if (!open) ...[
+              const SizedBox(width: AtomicSpace.x2),
+              buttons,
+            ],
           ],
         );
       },
