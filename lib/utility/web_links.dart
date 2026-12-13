@@ -10,6 +10,13 @@ class WebLinks {
   /// How to support the project and get Atomic Coins early.
   static const String support = '$site/support-atomic-notes';
 
+  /// Developer's GitHub profile.
+  static const String github = 'https://github.com/DevBehindYou';
+
+  /// Developer's Atomic Notes website.
+  static const String developerWebsite =
+      'https://atomic-notes.devbehindyou.com';
+
   /// Whether [url] is a web page the App hands to the browser. Only https:
   /// notification buttons come from the Controller, and nothing else is
   /// opened outside the App.

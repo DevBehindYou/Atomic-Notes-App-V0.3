@@ -650,8 +650,16 @@ class _EnergyHero extends StatelessWidget {
                             style: AtomicType.titleMedium.copyWith(color: on)),
                       ),
                       const SizedBox(width: AtomicSpace.x3),
-                      const AtomicIcon('atom',
-                          size: 40, set: 'Icons-Without-label-2.5D'),
+                      DecoratedBox(
+                        key: const ValueKey('energy-hero-atom-well'),
+                        decoration:
+                            BoxDecoration(color: on, shape: BoxShape.circle),
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: AtomicIcon('atom',
+                              size: 28, set: 'Icons-Without-label-2.5D'),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: AtomicSpace.x2),

@@ -635,14 +635,102 @@ void main() {
 
       final reopened = await HiveAppearanceStore.open();
       expect(reopened.read(), AppearanceMode.dark);
-      final nextController = AppearanceController();
+      expect(reopened.readAppIcon(), AppIconStyle.light);
+      final nextController = AppearanceController(
+        applyAppIcon: (_) async => true,
+        readPlatformAppIcon: () async => AppIconStyle.light,
+      );
       await nextController.init();
       expect(nextController.value, AppearanceMode.dark);
       expect(nextController.themeMode, ThemeMode.dark);
+      expect(nextController.appIcon.value, AppIconStyle.light);
       nextController.dispose();
 
       await Hive.close();
       await directory.delete(recursive: true);
+    });
+  });
+
+  group('app icon preference', () {
+    test('unknown raw values decode to light icon', () {
+      expect(HiveAppearanceStore.decodeAppIcon('dark'), AppIconStyle.dark);
+      expect(HiveAppearanceStore.decodeAppIcon('light'), AppIconStyle.light);
+      for (final raw in [null, '', 'DARK', 42, false]) {
+        expect(HiveAppearanceStore.decodeAppIcon(raw), AppIconStyle.light);
+      }
+    });
+
+    test('setAppIcon persists choice and calls platform channel', () async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('com.notes.atomic/app_icon'),
+        (call) async {
+          calls.add(call);
+          return null;
+        },
+      );
+      addTearDown(() => TestDefaultBinaryMessengerBinding
+          .instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('com.notes.atomic/app_icon'), null));
+
+      final store = MemoryAppearanceStore();
+      final controller = AppearanceController(store: store);
+      addTearDown(controller.dispose);
+      final result = await controller.setAppIcon(AppIconStyle.dark);
+      expect(result, (applied: true, persisted: true));
+      expect(controller.appIcon.value, AppIconStyle.dark);
+      expect(store.appIcon, AppIconStyle.dark);
+      expect(calls.single.method, 'setIcon');
+      expect(calls.single.arguments, {'icon': 'dark'});
+    });
+
+    test('startup reports the active icon when Android rejects the saved icon',
+        () async {
+      final store =
+          MemoryAppearanceStore(AppearanceMode.dark, AppIconStyle.dark);
+      final controller = AppearanceController(
+        readPlatformAppIcon: () async => AppIconStyle.light,
+        applyAppIcon: (_) async => false,
+      );
+      addTearDown(controller.dispose);
+      await controller.init(open: () async => store);
+      expect(controller.appIcon.value, AppIconStyle.light);
+      expect(store.appIcon, AppIconStyle.dark);
+      expect(controller.value, AppearanceMode.dark);
+    });
+
+    test('setAppIcon keeps previous value when OS icon switch fails', () async {
+      final store = MemoryAppearanceStore();
+      final controller = AppearanceController(
+        store: store,
+        applyAppIcon: (_) async => false,
+      );
+      addTearDown(controller.dispose);
+      final result = await controller.setAppIcon(AppIconStyle.dark);
+      expect(result, (applied: false, persisted: false));
+      expect(controller.appIcon.value, AppIconStyle.light);
+      expect(store.appIcon, AppIconStyle.light);
+    });
+
+    test(
+        'init reconciles platform alias when it differs from stored preference',
+        () async {
+      final applied = <AppIconStyle>[];
+      final store =
+          MemoryAppearanceStore(AppearanceMode.dark, AppIconStyle.dark);
+      final controller = AppearanceController(
+        applyAppIcon: (style) async {
+          applied.add(style);
+          return true;
+        },
+        readPlatformAppIcon: () async => AppIconStyle.light,
+      );
+      addTearDown(controller.dispose);
+      await controller.init(open: () async => store);
+      expect(controller.appIcon.value, AppIconStyle.dark);
+      expect(applied, [AppIconStyle.dark]);
     });
   });
 }

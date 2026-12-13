@@ -1,29 +1,30 @@
-<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="strangeCore" cx="30%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#a0a0ff" />
-      <stop offset="50%" stop-color="#2e2eff" />
-      <stop offset="100%" stop-color="#0000cc" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Strangelet">
+<defs>
+    <radialGradient id="strangeOrange" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFB27D"/>
+      <stop offset="60%" stop-color="#FE6902"/>
+      <stop offset="100%" stop-color="#B34700"/>
     </radialGradient>
-    <radialGradient id="ordinaryMatter" cx="30%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#4a4a4a" />
-      <stop offset="100%" stop-color="#1a1a1a" />
+    <radialGradient id="strangeBlue" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#8C8CFF"/>
+      <stop offset="60%" stop-color="#1F1FFF"/>
+      <stop offset="100%" stop-color="#0D0D7A"/>
     </radialGradient>
-    <filter id="shadowS" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="4" dy="6" stdDeviation="4" flood-color="#000" flood-opacity="0.4"/>
-    </filter>
+    <radialGradient id="strangeRed" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FF786B"/>
+      <stop offset="60%" stop-color="#FF1500"/>
+      <stop offset="100%" stop-color="#8F0B00"/>
+    </radialGradient>
   </defs>
-  <!-- Orbit ring representing the conversion field -->
-  <ellipse cx="100" cy="100" rx="75" ry="35" fill="none" stroke="#2e2eff" stroke-width="2" transform="rotate(-15 100 100)" opacity="0.5"/>
-  
-  <!-- Ordinary matter spheres -->
-  <circle cx="50" cy="75" r="16" fill="url(#ordinaryMatter)" filter="url(#shadowS)"/>
-  <circle cx="145" cy="130" r="14" fill="url(#ordinaryMatter)" filter="url(#shadowS)"/>
-  
-  <!-- Sphere currently converting to strange matter -->
-  <circle cx="145" cy="65" r="18" fill="url(#strangeCore)" filter="url(#shadowS)"/>
-  
-  <!-- Central Strangelet Core -->
-  <circle cx="100" cy="100" r="35" fill="url(#strangeCore)" filter="url(#shadowS)"/>
-  <circle cx="100" cy="100" r="35" fill="none" stroke="#a0a0ff" stroke-width="2" opacity="0.6"/>
+  <circle cx="60" cy="60" r="46" fill="none" stroke="#757575" stroke-width="2.2" stroke-dasharray="12 6"/>
+  <ellipse cx="60" cy="63" rx="44" ry="18" fill="none" stroke="#FE6902" stroke-opacity="0.7" stroke-width="2.2" transform="rotate(-18 60 63)"/>
+  <polygon points="60,30 33,80 87,80" fill="none" stroke="#E5E5E5" stroke-width="4" stroke-linejoin="round" opacity="0.65"/>
+  <polygon points="60,30 33,80 87,80" fill="none" stroke="#393737" stroke-width="1.6" stroke-linejoin="round"/>
+  <circle cx="33" cy="80" r="18" fill="url(#strangeBlue)" stroke="#8C8CFF" stroke-width="1.8"/>
+  <circle cx="28" cy="74" r="4" fill="#F6F6F6" opacity="0.65"/>
+  <circle cx="87" cy="80" r="18" fill="url(#strangeRed)" stroke="#FF8070" stroke-width="1.8"/>
+  <circle cx="82" cy="74" r="4" fill="#F6F6F6" opacity="0.65"/>
+  <circle cx="60" cy="32" r="19" fill="url(#strangeOrange)" stroke="#FFE0C7" stroke-width="1.8"/>
+  <circle cx="54" cy="26" r="4.5" fill="#FFFFFF" opacity="0.75"/>
+  <circle cx="60" cy="63" r="6" fill="#F6F6F6" stroke="#1B1B1B" stroke-width="2"/>
 </svg>

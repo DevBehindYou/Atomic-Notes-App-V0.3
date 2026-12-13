@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="100%" height="100%" role="img" aria-label="God Particle">
-  <rect width="320" height="320" fill="#F4F5F1" />
-  <g transform="translate(160,160)">
-    <circle cx="0" cy="0" r="108" fill="none" stroke="#3A2FF0" stroke-width="3.2" opacity="0.4" />
-    <circle cx="0" cy="0" r="76" fill="none" stroke="#3A2FF0" stroke-width="3.2" />
-    <circle cx="0" cy="0" r="30" fill="#15171B" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Singularity">
+<circle cx="60" cy="60" r="44" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="4 4"/>
+  <circle cx="60" cy="60" r="32" fill="none" stroke="#FE6902" stroke-width="3"/>
+  <circle cx="60" cy="60" r="14" fill="#FE6902"/>
+  <circle cx="60" cy="60" r="5" fill="#F6F6F6"/>
+  <circle cx="60" cy="16" r="4.5" fill="#FE6902"/>
+  <circle cx="104" cy="60" r="4.5" fill="#1F1FFF"/>
+  <circle cx="60" cy="104" r="4.5" fill="#FE6902"/>
+  <circle cx="16" cy="60" r="4.5" fill="#FF1500"/>
 </svg>

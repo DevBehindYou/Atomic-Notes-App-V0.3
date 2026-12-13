@@ -216,7 +216,7 @@ class _DangerZoneViewState extends State<_DangerZoneView> {
                   bottom: AtomicSpace.x8 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
-                  const PageTitle(_title),
+                  const PageTitle(_title, inset: true),
                   Padding(
                     padding:
                         EdgeInsets.fromLTRB(margin, AtomicSpace.x4, margin, 0),

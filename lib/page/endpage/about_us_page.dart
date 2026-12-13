@@ -160,7 +160,7 @@ class _AppInfoState extends State<AppInfo> {
                       AtomicSpace.x8 + MediaQuery.paddingOf(context).bottom),
                   children: [
                     const Entrance(index: 0, child: PageTitle(AppInfo.title)),
-                    const SizedBox(height: AtomicSpace.x6),
+                    const SizedBox(height: AtomicSpace.x4),
                     const Entrance(index: 1, child: _Masthead()),
                     const SizedBox(height: AtomicSpace.sectionGap),
                     Entrance(

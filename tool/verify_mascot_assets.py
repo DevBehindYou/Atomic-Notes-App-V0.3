@@ -13,8 +13,8 @@ RETAINED = frozenset(("022-antimatter", "040-vaulty", "047-rocco", "052-tilde",
                       "066-hoot", "073-lappy", "076-pocket"))
 MASCOT_PREFIX = "assets/Atomic Notes Mascot/"
 SPLASH_STILLS = (
-    "assets/atomic-splash/atomic-spin-on-light-static.png",
-    "assets/atomic-splash/atomic-spin-on-dark-static.png",
+    "assets/atomic-splash/atomic-icon-light.png",
+    "assets/atomic-splash/atomic-icon-dark.png",
 )
 SPLASH_ANIMATIONS = (
     "assets/new-atomic-icons/gif/atomic-spin-on-light.gif",

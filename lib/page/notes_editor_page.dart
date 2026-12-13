@@ -131,7 +131,8 @@ class _NotesEditorPageState extends State<NotesEditorPage>
           !_applyingSpeech &&
           controller == _speechTarget &&
           (controller.text != _speechExpected ||
-              controller.selection != _speechSelection)) {
+              controller.selection.start != _speechSelection?.start ||
+              controller.selection.end != _speechSelection?.end)) {
         _cancelSpeech();
       }
       final nextValue = controller.value;
@@ -368,6 +369,7 @@ class _NotesEditorPageState extends State<NotesEditorPage>
     _confirmingClose = true;
     await showAtomicDialog<void>(
       context: context,
+      icon: AtomicIcons.alertCircle,
       title: 'Not saved',
       body: message,
       actions: const [
@@ -389,19 +391,24 @@ class _NotesEditorPageState extends State<NotesEditorPage>
     _confirmingClose = true;
     final action = await showAtomicDialog<String>(
       context: context,
+      icon: AtomicIcons.alertCircle,
       title: 'Not saved',
       body: message,
       actions: const [
         AtomicDialogAction(
-          label: 'Discard',
-          result: 'discard',
-          variant: AtomicButtonVariant.danger,
-        ),
-        AtomicDialogAction(label: 'Edit', result: 'edit'),
-        AtomicDialogAction(
           label: 'Retry',
           result: 'retry',
           variant: AtomicButtonVariant.primary,
+        ),
+        AtomicDialogAction(
+          label: 'Edit',
+          result: 'edit',
+          variant: AtomicButtonVariant.tonal,
+        ),
+        AtomicDialogAction(
+          label: 'Discard',
+          result: 'discard',
+          variant: AtomicButtonVariant.danger,
         ),
       ],
     );
@@ -428,20 +435,22 @@ class _NotesEditorPageState extends State<NotesEditorPage>
     _confirmingClose = true;
     final action = await showAtomicDialog<String>(
       context: context,
+      icon: AtomicIcons.edit,
       title: 'Save your changes?',
-      body: 'Choose Save to keep this draft, or keep editing.',
+      body:
+          'You changed this note. Save keeps this draft on your device, or discard your changes.',
       actions: const [
-        AtomicDialogAction(label: 'Keep editing', result: 'keep'),
-        AtomicDialogAction(
-          label: 'Discard',
-          result: 'discard',
-          variant: AtomicButtonVariant.danger,
-        ),
         AtomicDialogAction(
           label: 'Save',
           result: 'save',
           variant: AtomicButtonVariant.primary,
         ),
+        AtomicDialogAction(
+          label: 'Discard',
+          result: 'discard',
+          variant: AtomicButtonVariant.tonal,
+        ),
+        AtomicDialogAction(label: 'Keep editing', result: 'keep'),
       ],
     );
     _confirmingClose = false;
@@ -903,15 +912,28 @@ class _NotesEditorPageState extends State<NotesEditorPage>
   }
 
   Widget _tool(String tooltip, IconData icon, VoidCallback action,
-          {bool active = false}) =>
-      _NamedButton(AtomicIconButton(
-        icon: icon,
-        tooltip: tooltip,
-        onCard: true,
-        toggled: active ? true : null,
-        onPressed:
-            _document.isReadOnly || _picking || _starting ? null : action,
-      ));
+      {bool active = false}) {
+    final c = context.colors;
+    final button = _NamedButton(AtomicIconButton(
+      icon: icon,
+      tooltip: tooltip,
+      onCard: true,
+      // Dark surfaceInset equals surfaceRaised; step down to surface so
+      // inactive tool circles stay visually distinct inside the bar.
+      inactiveColor: c.isDark ? c.surface : c.surfaceInset,
+      toggled: active ? true : null,
+      onPressed: _document.isReadOnly || _picking || _starting ? null : action,
+    ));
+    if (!active) return button;
+    // Contained active indicator ring stays strictly inside the 48 dp target.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: c.accent.withValues(alpha: 0.45), width: 2),
+      ),
+      child: button,
+    );
+  }
 
   /// Done: an accent pill with a check and its visible label, which is what
   /// a screen reader announces; the tooltip says what it does. While the
@@ -953,68 +975,115 @@ class _NotesEditorPageState extends State<NotesEditorPage>
       final data = line.imageBase64!;
       final bytes = _images.putIfAbsent(data, () => base64Decode(data));
       final thumbnail = _thumbnailFor(data, bytes);
+      final totalImages = _document.imageCount;
+      var imagePosition = 1;
+      if (totalImages > 1) {
+        imagePosition = 0;
+        for (var i = 0; i <= index; i++) {
+          if (_document.lines[i].isImage) imagePosition++;
+        }
+      }
       return Padding(
         key: ObjectKey(_lines[index]),
         padding: const EdgeInsets.symmetric(vertical: AtomicSpace.x2),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: Stack(children: [
-            Semantics(
-              button: true,
-              label: 'View note image',
-              // One stop named once: the Semantics label above, without the
-              // tooltip or the image repeating it inside the button.
-              child: Tooltip(
-                message: 'View note image',
-                excludeFromSemantics: true,
-                child: InkWell(
-                  onTap: () => _viewImage(bytes),
-                  borderRadius: AtomicRadius.mediumAll,
-                  child: ClipRRect(
-                    borderRadius: AtomicRadius.mediumAll,
-                    child: ConstrainedBox(
-                      constraints:
-                          const BoxConstraints(minWidth: 120, minHeight: 48),
-                      child: Image(
-                          image: thumbnail,
-                          height: _thumbnailHeight,
-                          fit: BoxFit.contain,
-                          // Kept for finders; the button above is the only
-                          // name.
-                          semanticLabel: 'Note image',
-                          excludeFromSemantics: true,
-                          errorBuilder: (_, __, ___) => Text(
-                              'Image could not be displayed',
-                              style: AtomicType.bodyMedium
-                                  .copyWith(color: c.textSecondary))),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: AtomicRadius.mediumAll,
+              border: Border.all(color: c.outline, width: 1),
+            ),
+            child: ClipRRect(
+              borderRadius: AtomicRadius.mediumAll,
+              child: Stack(children: [
+                Semantics(
+                  button: true,
+                  label: 'View note image',
+                  // One stop named once: the Semantics label above, without the
+                  // tooltip or the image repeating it inside the button.
+                  child: Tooltip(
+                    message: 'View note image',
+                    excludeFromSemantics: true,
+                    child: InkWell(
+                      onTap: () => _viewImage(index, bytes),
+                      borderRadius: AtomicRadius.mediumAll,
+                      child: ConstrainedBox(
+                        constraints:
+                            const BoxConstraints(minWidth: 120, minHeight: 48),
+                        child: Image(
+                            image: thumbnail,
+                            height: _thumbnailHeight,
+                            fit: BoxFit.contain,
+                            // Kept for finders; the button above is the only
+                            // name.
+                            semanticLabel: 'Note image',
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, __, ___) => Text(
+                                'Image could not be displayed',
+                                style: AtomicType.bodyMedium
+                                    .copyWith(color: c.textSecondary))),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            // The remove circle sits on the thumbnail's top-right corner and
-            // keeps the confirmation.
-            PositionedDirectional(
-              top: 0,
-              end: 0,
-              child: _NamedButton(Tooltip(
-                message: 'Remove image',
-                excludeFromSemantics: true,
-                child: AtomicPressable(
-                  onTap: () => _confirmRemoveImage(index),
-                  semanticsLabel: 'Remove image',
-                  excludeSemantics: true,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                        color: c.inverseSurface, shape: BoxShape.circle),
-                    child: Icon(AtomicIcons.x, size: 20, color: c.onInverse),
+                if (totalImages > 1)
+                  PositionedDirectional(
+                    start: AtomicSpace.x2,
+                    bottom: AtomicSpace.x2,
+                    child: ExcludeSemantics(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: AtomicSpace.x2, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AtomicPalette.black.withValues(alpha: 0.72),
+                          borderRadius: AtomicRadius.pill,
+                          border: Border.all(
+                            color: AtomicPalette.gray50.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Text(
+                          '$imagePosition of $totalImages images',
+                          style: AtomicType.labelSmall.copyWith(
+                            color: AtomicPalette.gray50,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
+                // Dark scrim + light rim ensures high contrast on both white
+                // and dark photos across both themes inside a 48 dp target.
+                PositionedDirectional(
+                  top: AtomicSpace.x1,
+                  end: AtomicSpace.x1,
+                  child: _NamedButton(Tooltip(
+                    message: 'Remove image',
+                    excludeFromSemantics: true,
+                    child: AtomicPressable(
+                      onTap: () => _confirmRemoveImage(index),
+                      semanticsLabel: 'Remove image',
+                      excludeSemantics: true,
+                      minSize: AtomicSpace.minTarget,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AtomicPalette.black.withValues(alpha: 0.72),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AtomicPalette.gray50.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: const Icon(AtomicIcons.x,
+                            size: 18, color: AtomicPalette.gray50),
+                      ),
+                    ),
+                  )),
                 ),
-              )),
+              ]),
             ),
-          ]),
+          ),
         ),
       );
     }
@@ -1131,16 +1200,31 @@ class _NotesEditorPageState extends State<NotesEditorPage>
     return _thumbnails[data] = wanted;
   }
 
-  Future<void> _viewImage(Uint8List bytes) async {
+  Future<void> _viewImage(int index, Uint8List bytes) async {
     _cancelSpeech();
     // Unfocus the text node itself: unfocusing its route scope only clears
     // the parent scope, leaving a remembered text focus to reopen the keyboard.
     FocusManager.instance.primaryFocus?.unfocus();
+    final total = _document.imageCount;
+    var position = 1;
+    if (total > 1) {
+      position = 0;
+      for (var i = 0; i <= index && i < _document.lines.length; i++) {
+        if (_document.lines[i].isImage) position++;
+      }
+    }
     await showDialog<void>(
       context: context,
       // The viewer sits on black in both themes.
       barrierColor: _viewerBackdrop,
-      builder: (_) => NoteImageViewer(bytes: bytes),
+      builder: (_) => NoteImageViewer(
+        bytes: bytes,
+        imageIndex: position,
+        imageCount: total,
+        onRemove: _document.isReadOnly || _locked
+            ? null
+            : () => _confirmRemoveImage(index),
+      ),
     );
   }
 
@@ -1188,7 +1272,10 @@ class _NotesEditorPageState extends State<NotesEditorPage>
     // Back and the scrim add nothing.
     final added = await showAtomicDialog<bool>(
       context: context,
+      icon: AtomicIcons.tag,
       title: 'Add tag',
+      body:
+          'Tags help you filter on Home. Use up to ${NoteDocument.maxTagsPerNote} per note.',
       content: Builder(builder: (dialog) {
         final c = dialog.colors;
         return TextField(
@@ -1205,7 +1292,11 @@ class _NotesEditorPageState extends State<NotesEditorPage>
             decoration: AtomicInputDecoration.of(dialog,
                     hintText: 'For example, morning')
                 .copyWith(
-                    helperText: '15 characters maximum',
+                    prefixText: '# ',
+                    prefixStyle:
+                        AtomicType.bodyLarge.copyWith(color: c.textSecondary),
+                    helperText:
+                        '${_document.tags.length} of ${NoteDocument.maxTagsPerNote} tags used · 15 chars max',
                     helperStyle:
                         AtomicType.bodySmall.copyWith(color: c.textSecondary),
                     helperMaxLines: 3,
@@ -1333,9 +1424,17 @@ class _NotesEditorPageState extends State<NotesEditorPage>
       _insertLine(checklist: false);
     }
     final controller = _lines[_activeLine];
-    final selection = controller.selection;
-    final start = selection.isValid ? selection.start : controller.text.length;
-    final end = selection.isValid ? selection.end : controller.text.length;
+    var selection = controller.selection;
+    if (!selection.isValid) {
+      // Collapse before setting _speechSelection so post-frame focus request
+      // does not register a selection jump and self-cancel dictation.
+      selection = TextSelection.collapsed(offset: controller.text.length);
+      _applyingSpeech = true;
+      controller.selection = selection;
+      _applyingSpeech = false;
+    }
+    final start = selection.start;
+    final end = selection.end;
     _speechBefore = controller.text.substring(0, start);
     _speechAfter = controller.text.substring(end);
     _speechExpected = controller.text;
@@ -1474,8 +1573,25 @@ class _NotesEditorPageState extends State<NotesEditorPage>
             '/${_document.lines.where((line) => line.isChecklist && line.text.trim().isNotEmpty).length} done'),
       if (_listening || _starting)
         Semantics(
-            liveRegion: true,
-            child: _caption('Listening…', color: context.colors.accentText)),
+          liveRegion: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: context.colors.accentText,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AtomicSpace.x1),
+              _caption('Listening…', color: context.colors.accentText),
+            ],
+          ),
+        ),
     ]);
   }
 
@@ -1540,6 +1656,7 @@ class _Dotted extends StatelessWidget {
     return Wrap(
       spacing: AtomicSpace.x2,
       runSpacing: AtomicSpace.x1,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (var i = 0; i < children.length; i++) ...[
           if (i > 0) dot,

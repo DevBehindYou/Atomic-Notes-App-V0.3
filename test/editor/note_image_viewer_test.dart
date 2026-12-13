@@ -33,6 +33,9 @@ class _Speech implements EditorSpeechInput {
 Finder get _body => field('note-body');
 Finder get _fullImage => find.byWidgetPredicate((widget) =>
     widget is Image && widget.semanticLabel == 'Full size note image');
+Finder get _dialogSurface => find
+    .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+    .first;
 
 Note _note(int width, int height) {
   final original =
@@ -131,6 +134,22 @@ void main() {
       expect(imageWidget.fit, BoxFit.contain);
     });
   }
+
+  testWidgets('screen readers can reset a zoomed image to Fit', (tester) async {
+    await _open(tester, _note(40, 120));
+    await _view(tester);
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+
+    final reset = find.semantics.byLabel('Reset zoom');
+    expect(reset, findsOneWidget);
+    expect(reset.evaluate().single.value, '1.5×');
+    tester.semantics.tap(reset);
+    await tester.pumpAndSettle();
+
+    expect(reset.evaluate().single.value, 'Fit');
+    expect(find.text('Image · Fit'), findsOneWidget);
+  });
 
   testWidgets('narrow 2x text with keyboard refits after orientation changes',
       (tester) async {
@@ -328,6 +347,160 @@ void main() {
     expect(tester.widget<TextField>(_body).controller!.text, 'Unsaved draft');
     expect(tester.widget<TextField>(_body).focusNode!.hasFocus, isFalse,
         reason: 'primary focus: ${FocusManager.instance.primaryFocus}');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'zoom pill reflects 1x as Fit, updates to 1.5x, and double-tap resets',
+      (tester) async {
+    final bytes = Uint8List.fromList(
+        image.encodeJpg(image.Image(width: 240, height: 160)));
+    await tester.pumpWidget(MaterialApp(home: NoteImageViewer(bytes: bytes)));
+    for (var i = 0; i < 60 && _fullImage.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fit'), findsOneWidget);
+    expect(find.text('Image · Fit'), findsOneWidget);
+    expect(find.byTooltip('Remove image'), findsNothing);
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.5×'), findsOneWidget);
+    expect(find.text('Image · 1.5×'), findsOneWidget);
+
+    final viewer = find.byType(InteractiveViewer);
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(viewer);
+    await tester.pumpAndSettle();
+    expect(find.text('Fit'), findsOneWidget);
+
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(viewer);
+    await tester.pumpAndSettle();
+    expect(find.text('2×'), findsOneWidget);
+  });
+
+  testWidgets('shows image index header and remove button triggers callback',
+      (tester) async {
+    final bytes = Uint8List.fromList(
+        image.encodeJpg(image.Image(width: 240, height: 160)));
+    var removed = false;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => NoteImageViewer(
+                bytes: bytes,
+                imageIndex: 2,
+                imageCount: 3,
+                onRemove: () => removed = true,
+              ),
+            ),
+            child: const Text('Open viewer'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open viewer'));
+    await tester.pump();
+    for (var i = 0; i < 60 && _fullImage.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Image 2 of 3 · Fit'), findsOneWidget);
+    await tester.tap(find.descendant(
+        of: find.byType(NoteImageViewer),
+        matching: find.byTooltip('Remove image')));
+    await tester.pumpAndSettle();
+    expect(removed, isTrue);
+    expect(find.byType(NoteImageViewer), findsNothing);
+  });
+
+  testWidgets(
+      'small portrait image keeps proportional width within safe bounds, zoom, and removal confirmation',
+      (tester) async {
+    const screen = Size(390, 844);
+    final note = _note(40, 120);
+    await _open(tester, note, size: screen);
+    await _view(tester);
+
+    _expectFits(tester, 40 / 120, screen: screen);
+    final dialogRect = tester.getRect(_dialogSurface);
+    expect(dialogRect.left, greaterThanOrEqualTo(16));
+    expect(dialogRect.top, greaterThanOrEqualTo(24));
+    expect(dialogRect.right, lessThanOrEqualTo(screen.width - 16));
+    expect(dialogRect.bottom, lessThanOrEqualTo(screen.height - 16));
+    expect(dialogRect.width, lessThan(screen.width - 32));
+    expect(dialogRect.height, greaterThan(dialogRect.width));
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.5×'), findsOneWidget);
+    expect(find.text('Image · 1.5×'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Reset zoom'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fit'), findsOneWidget);
+
+    await tester.tap(find.descendant(
+        of: find.byType(NoteImageViewer),
+        matching: find.byTooltip('Remove image')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NoteImageViewer), findsNothing);
+    expect(find.text('Remove image?'), findsOneWidget);
+
+    await tester.tap(find.text('Keep image'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove image?'), findsNothing);
+    expect(find.byTooltip('View note image'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'wide image keeps compact proportional height within safe bounds, zoom, and removal confirmation',
+      (tester) async {
+    const screen = Size(390, 844);
+    final note = _note(480, 80);
+    await _open(tester, note, size: screen);
+    await _view(tester);
+
+    _expectFits(tester, 480 / 80, screen: screen);
+    final dialogRect = tester.getRect(_dialogSurface);
+    expect(dialogRect.left, greaterThanOrEqualTo(16));
+    expect(dialogRect.top, greaterThanOrEqualTo(24));
+    expect(dialogRect.right, lessThanOrEqualTo(screen.width - 16));
+    expect(dialogRect.bottom, lessThanOrEqualTo(screen.height - 16));
+    expect(dialogRect.width, greaterThan(dialogRect.height));
+    expect(dialogRect.height, lessThan(screen.height / 2));
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.5×'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Zoom out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fit'), findsOneWidget);
+
+    await tester.tap(find.descendant(
+        of: find.byType(NoteImageViewer),
+        matching: find.byTooltip('Remove image')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove image?'), findsOneWidget);
+
+    await tester.tap(find.text('Remove image'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('View note image'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

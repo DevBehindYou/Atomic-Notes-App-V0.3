@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <g transform="translate(60, 60)">
+    <!-- Orbital Paths -->
+    <ellipse cx="0" cy="0" rx="48" ry="18.5" fill="none" stroke="#393737" stroke-width="2.75" transform="rotate(-30)"/>
+    <ellipse cx="0" cy="0" rx="48" ry="18.5" fill="none" stroke="#1B1B1B" stroke-width="2.5" transform="rotate(30)"/>
+    <ellipse cx="0" cy="0" rx="48" ry="18.5" fill="none" stroke="#FE6902" stroke-width="2.5" transform="rotate(90)"/>
+
+    <!-- Nucleus -->
+    <circle cx="0" cy="0" r="11" fill="#FE6902"/>
+    <circle cx="0" cy="0" r="4.5" fill="#F6F6F6"/>
+
+    <!-- Neural Nodes -->
+    <circle cx="41.57" cy="-24" r="5.8" fill="#1F1FFF" stroke="#F6F6F6" stroke-width="2"/>
+    <circle cx="-41.57" cy="-24" r="5.8" fill="#FF1500" stroke="#F6F6F6" stroke-width="2"/>
+    <circle cx="0" cy="48" r="5.8" fill="#FE6902" stroke="#F6F6F6" stroke-width="2"/>
+  </g>
+</svg>

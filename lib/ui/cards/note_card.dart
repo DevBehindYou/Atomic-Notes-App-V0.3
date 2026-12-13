@@ -194,7 +194,7 @@ class NoteCard extends StatelessWidget {
                       children: [
                         if (note.important)
                           StatusChip(
-                            'Important',
+                            'Imp',
                             tone: featured
                                 ? StatusTone.inverse
                                 : StatusTone.neutral,

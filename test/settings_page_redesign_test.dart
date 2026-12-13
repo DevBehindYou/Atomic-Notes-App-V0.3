@@ -89,6 +89,7 @@ const _routes = [
   '/usersessions',
   '/mascot',
   '/appinfo',
+  '/developer',
   '/tcpage',
   '/dangerzone',
 ];
@@ -334,6 +335,7 @@ void main() {
         'settings-signins': '/usersessions',
         'settings-mascot': '/mascot',
         'settings-appinfo': '/appinfo',
+        'settings-developer': '/developer',
         'settings-terms': '/tcpage',
         'settings-dangerzone': '/dangerzone',
       };
@@ -590,6 +592,122 @@ void main() {
     });
   });
 
+  group('app icon', () {
+    testWidgets('iOS omits the Android launcher icon picker', (tester) async {
+      final controller = AppearanceController(store: MemoryAppearanceStore());
+      addTearDown(controller.dispose);
+      await _pump(tester, scope: controller);
+      await _reveal(tester, _key('settings-mascot'));
+      expect(_key('settings-app-icon-light'), findsNothing);
+      expect(_key('settings-app-icon-dark'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('shows Light icon and Dark icon choices and applies switch',
+        (tester) async {
+      final store = MemoryAppearanceStore();
+      final applied = <AppIconStyle>[];
+      final controller = AppearanceController(
+        store: store,
+        applyAppIcon: (style) async {
+          applied.add(style);
+          return true;
+        },
+      );
+      addTearDown(controller.dispose);
+      await _pump(tester, scope: controller);
+      await _reveal(tester, _key('settings-app-icon-dark'));
+      expect(_key('settings-app-icon-light'), findsOneWidget);
+      expect(_key('settings-app-icon-dark'), findsOneWidget);
+      await tester.tap(_key('settings-app-icon-dark'));
+      await tester.pumpAndSettle();
+      expect(applied, [AppIconStyle.dark]);
+      expect(controller.appIcon.value, AppIconStyle.dark);
+      expect(store.appIcon, AppIconStyle.dark);
+      expect(find.textContaining("Couldn't change the app icon"), findsNothing);
+    });
+
+    testWidgets('places Light icon and Dark icon side by side when wide enough',
+        (tester) async {
+      final controller = AppearanceController(
+        store: MemoryAppearanceStore(),
+        applyAppIcon: (_) async => true,
+      );
+      addTearDown(controller.dispose);
+      await _pump(tester, scope: controller, width: 540, height: 915);
+      await _reveal(tester, _key('settings-app-icon-row'));
+      expect(_key('settings-app-icon-stacked'), findsNothing);
+      final lightCenter = tester.getCenter(_key('settings-app-icon-light'));
+      final darkCenter = tester.getCenter(_key('settings-app-icon-dark'));
+      expect(lightCenter.dy, darkCenter.dy);
+      expect(lightCenter.dx, lessThan(darkCenter.dx));
+    });
+
+    testWidgets('OS icon switch failure leaves state unchanged and says so',
+        (tester) async {
+      final store = MemoryAppearanceStore();
+      final controller = AppearanceController(
+        store: store,
+        applyAppIcon: (_) async => false,
+      );
+      addTearDown(controller.dispose);
+      await _pump(tester, scope: controller);
+      await _reveal(tester, _key('settings-app-icon-dark'));
+      await tester.tap(_key('settings-app-icon-dark'));
+      await tester.pumpAndSettle();
+      expect(controller.appIcon.value, AppIconStyle.light);
+      expect(store.appIcon, AppIconStyle.light);
+      expect(find.text("Couldn't change the app icon on this device."),
+          findsOneWidget);
+    });
+
+    testWidgets('store failure after switch keeps active icon and says so',
+        (tester) async {
+      final store = MemoryAppearanceStore()..failAppIconWrites = true;
+      final controller = AppearanceController(
+        store: store,
+        applyAppIcon: (_) async => true,
+      );
+      addTearDown(controller.dispose);
+      await _pump(tester, scope: controller);
+      await _reveal(tester, _key('settings-app-icon-dark'));
+      await tester.tap(_key('settings-app-icon-dark'));
+      await tester.pumpAndSettle();
+      expect(controller.appIcon.value, AppIconStyle.dark);
+      expect(store.appIcon, AppIconStyle.light);
+      expect(
+          find.text("Couldn't save your app icon preference."), findsOneWidget);
+    });
+
+    testWidgets('stacks vertically at 320 dp and 2.0 text without overflow',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = AppearanceController(
+        store: MemoryAppearanceStore(),
+        applyAppIcon: (_) async => true,
+      );
+      addTearDown(controller.dispose);
+      await _pump(tester,
+          scope: controller, width: 320, height: 640, textScale: 2);
+      await _reveal(tester, _key('settings-app-icon-stacked'));
+      expect(_key('settings-app-icon-row'), findsNothing);
+      final rect = tester.getRect(_key('settings-app-icon-dark'));
+      expect(rect.left >= 0 && rect.right <= 320, isTrue);
+      expect(rect.height >= 48, isTrue);
+      expect(
+          tester.getSemantics(_key('settings-app-icon-light')),
+          isSemantics(
+              label: 'Light icon',
+              isButton: true,
+              isSelected: true,
+              hasTapAction: true));
+      await tester.tap(_key('settings-app-icon-dark'));
+      await tester.pumpAndSettle();
+      expect(controller.appIcon.value, AppIconStyle.dark);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  });
+
   group('logout', () {
     Future<void> openConfirmation(WidgetTester tester) async {
       await _reveal(tester, _key('settings-logout'));
@@ -827,6 +945,7 @@ void main() {
         'Two-factor. A code to open the app on this device',
         'Sign-ins. Review other sign-ins',
         'Mascot. Choose a character and motion',
+        'Developer. DevBehindYou · About the maker',
         'Terms. Terms and conditions',
         'Log out',
         'Danger Zone. Remove cloud or device notes',

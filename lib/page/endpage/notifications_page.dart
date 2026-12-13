@@ -163,9 +163,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
         children: [
           const PageTitle(title),
           if (markAllBelow && state.unreadCount > 0)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _markAllButton(),
+            Padding(
+              padding: const EdgeInsets.only(top: AtomicSpace.x2),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _markAllButton(),
+              ),
             ),
           const SizedBox(height: AtomicSpace.x4),
           if (state.error != null)

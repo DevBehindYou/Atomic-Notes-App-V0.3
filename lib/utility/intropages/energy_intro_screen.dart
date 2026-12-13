@@ -1,6 +1,4 @@
 import 'package:atomic_notes/database/energy_service.dart';
-import 'package:atomic_notes/theme/atomic_tokens.dart';
-import 'package:atomic_notes/utility/component/atomic_icon.dart';
 import 'package:atomic_notes/utility/intropages/intro_art.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -28,38 +26,15 @@ class EnergyIntroScreen extends StatefulWidget {
 }
 
 class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
-  /// The animated GIF, or under reduced motion the still mark it settles on.
-  static Widget _gif(BuildContext context, String name,
-          {required String still, required String label}) =>
-      Semantics(
-        image: true,
-        label: label,
-        child: ExcludeSemantics(
-          child: AtomicMotion.reduced(context)
-              ? AtomicIcon(still, size: 110, set: 'Icons-Without-label-2.5D')
-              : Image.asset(
-                  'assets/Atomic Icons/$name',
-                  height: 150,
-                  fit: BoxFit.contain,
-                ),
-        ),
-      );
-
-  static Widget _mark(String name, {required String label}) => Semantics(
-        image: true,
-        label: label,
-        child: ExcludeSemantics(
-          child: AtomicIcon(name, size: 110, set: 'Icons-Without-label-2.5D'),
-        ),
-      );
-
   List<IntroTourPage> _pages() {
     final energy = EnergyService.instance;
     final limits = energy.limits;
     return [
       IntroTourPage(
-        art: (context) => _gif(context, 'atom-formation.gif',
-            still: 'atom', label: 'An atom forming'),
+        art: (_) => const EnergyIntroArt(
+          EnergyIntroArtKind.formation,
+          label: 'An atom forming',
+        ),
         eyebrow: 'Atomic Energy',
         title: 'Energy powers\nyour sync.',
         body: 'You get +${EnergyService.dailyGrant} Atomic Energy free every '
@@ -67,7 +42,10 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
             'free — energy only powers cloud sync.',
       ),
       IntroTourPage(
-        art: (_) => _mark('atom', label: 'The Atomic Energy mark'),
+        art: (_) => const EnergyIntroArt(
+          EnergyIntroArtKind.peek,
+          label: 'The Atomic Energy mark',
+        ),
         eyebrow: 'Quick peek',
         title: 'Long-press\nthe sync button.',
         body: 'Press and hold the sync button in the top bar to peek at your '
@@ -75,8 +53,10 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
             'usual to sync.',
       ),
       IntroTourPage(
-        art: (context) => _gif(context, 'atom-to-coin.gif',
-            still: 'atomic-coin', label: 'An atom turning into a coin'),
+        art: (_) => const EnergyIntroArt(
+          EnergyIntroArtKind.coin,
+          label: 'An atom turning into a coin',
+        ),
         eyebrow: 'Atomic Coins',
         title: 'Coins top up\nyour energy.',
         body: '1 Atomic Coin converts to ${EnergyService.coinToEnergy} '
@@ -84,7 +64,10 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
             'you like from the Atomic Energy screen.',
       ),
       IntroTourPage(
-        art: (_) => _mark('atomic-coin', label: 'The Atomic Coin mark'),
+        art: (_) => const EnergyIntroArt(
+          EnergyIntroArtKind.costs,
+          label: 'The Atomic Coin mark',
+        ),
         eyebrow: 'Sync costs',
         title: 'Instant or\nautomatic.',
         body: 'Charges apply per upload batch of up to 50 changed notes, '

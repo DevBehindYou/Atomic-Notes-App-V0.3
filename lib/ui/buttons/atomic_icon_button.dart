@@ -20,6 +20,7 @@ class AtomicIconButton extends StatelessWidget {
     this.toggled,
     this.toggledIcon,
     this.onCard = false,
+    this.inactiveColor,
     this.badgeCount = 0,
     this.dot = false,
     this.semanticsLabel,
@@ -34,6 +35,10 @@ class AtomicIconButton extends StatelessWidget {
 
   /// On a card the fill steps down to `surfaceInset`.
   final bool onCard;
+
+  /// Optional override for the inactive circle fill (for example inside a
+  /// `surfaceRaised` toolbar where `surfaceInset` matches the bar fill).
+  final Color? inactiveColor;
 
   /// An unread count in an accent pill; nothing when zero, "9+" above nine.
   final int badgeCount;
@@ -51,7 +56,9 @@ class AtomicIconButton extends StatelessWidget {
     final c = context.colors;
     final on = toggled ?? false;
     final enabled = onPressed != null || onLongPress != null;
-    final fill = on ? c.accent : (onCard ? c.surfaceInset : c.surface);
+    final fill = on
+        ? c.accent
+        : (inactiveColor ?? (onCard ? c.surfaceInset : c.surface));
     final iconColor =
         !enabled ? c.textDisabled : (on ? c.onAccent : c.textPrimary);
     return Tooltip(

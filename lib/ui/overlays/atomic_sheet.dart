@@ -21,6 +21,9 @@ Future<T?> showAtomicSheet<T>({
     isScrollControlled: true,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
+    // AtomicSheetBody draws the sheet's single 36x4 handle; suppress the
+    // Material bottomSheetTheme drag handle so two handles never stack.
+    showDragHandle: false,
     useSafeArea: true,
     backgroundColor: c.surface,
     barrierColor: c.scrim,

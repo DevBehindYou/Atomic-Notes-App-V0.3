@@ -115,7 +115,7 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
                   children: [
                     const Entrance(
                         index: 0, child: PageTitle(CloudSyncPage.title)),
-                    const SizedBox(height: AtomicSpace.x2),
+                    const SizedBox(height: AtomicSpace.x4),
                     Entrance(
                       index: 1,
                       child: _SyncHero(

@@ -188,7 +188,7 @@ class _MascotSettingsPageState extends State<MascotSettingsPage> {
                         const Entrance(
                             index: 0,
                             child: PageTitle(MascotSettingsPage.title)),
-                        const SizedBox(height: AtomicSpace.x2),
+                        const SizedBox(height: AtomicSpace.x4),
                         Entrance(
                           index: 1,
                           child: _Hero(

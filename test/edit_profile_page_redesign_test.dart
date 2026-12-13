@@ -68,6 +68,7 @@ class _Account {
 Future<_Account> _open(
   WidgetTester tester, {
   _Account? account,
+  Future<ProfileHandleRead> Function()? readHandle,
   ThemeData? theme,
   Size size = const Size(400, 860),
   double textScale = 1,
@@ -100,6 +101,7 @@ Future<_Account> _open(
         '/': (_) => const Scaffold(body: Text('stub settings')),
         '/profile': (_) => EditProfilePage(
               loadUsername: a.load,
+              readHandle: readHandle,
               updateUsername: a.update,
               checkConnectivity: a.connectivity,
             ),
@@ -573,6 +575,7 @@ void main() {
               textScale: 2);
           expect(tester.takeException(), isNull);
           await tester.ensureVisible(_edit);
+          await tester.pump();
           await tester.tap(_edit);
           await tester.pump();
           await _type(tester, 'a-much-longer-username');
@@ -615,6 +618,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(a.updates, ['grace']);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('idle: Copy and Edit sit side-by-side below the handle',
+        (tester) async {
+      await _open(tester);
+      final handleRect = tester.getRect(find.text('@ada').last);
+      final copyRect = tester.getRect(find.byTooltip('Copy username'));
+      final editRect = tester.getRect(find.byTooltip('Edit username'));
+      expect(copyRect.top, greaterThan(handleRect.bottom));
+      expect((copyRect.top - editRect.top).abs(), lessThan(1));
+      expect((copyRect.width - editRect.width).abs(), lessThan(2));
+    });
+
+    testWidgets(
+        'idle stale: status line spans full width above the Refresh action',
+        (tester) async {
+      await _open(
+        tester,
+        readHandle: () async =>
+            const ProfileHandleRead(ProfileHandleSource.cache, username: 'ada'),
+      );
+      final staleText = find.byKey(const ValueKey('profile-handle-stale'));
+      final staleRect = tester.getRect(staleText);
+      // Full-width status line uses the row's full width instead of wrapping tightly beside buttons.
+      expect(staleRect.height, lessThan(42));
+      expect(staleRect.width, greaterThanOrEqualTo(200));
+
+      final refreshRect = tester.getRect(find.byTooltip('Refresh username'));
+      expect(refreshRect.top, greaterThan(staleRect.bottom));
+    });
+
+    testWidgets(
+        'editing: Cancel aligns with Username row above full-width @ field',
+        (tester) async {
+      await _open(tester);
+      await _startEditing(tester);
+      final usernameRect = tester.getRect(find.text('Username'));
+      final cancelRect = tester.getRect(find.byTooltip('Cancel'));
+      final fieldRect = tester.getRect(_field);
+
+      expect(find.descendant(of: _field, matching: find.text('@')),
+          findsOneWidget);
+      expect(
+          (cancelRect.center.dy - usernameRect.center.dy).abs(), lessThan(4));
+      expect(fieldRect.top, greaterThan(usernameRect.bottom));
+      expect(fieldRect.width, greaterThanOrEqualTo(320));
+    });
+
+    testWidgets(
+        'editing in a keyboard-sized viewport keeps the field above Save',
+        (tester) async {
+      await _open(tester, size: const Size(400, 480));
+      await tester.ensureVisible(_edit);
+      await tester.pump();
+      await _startEditing(tester);
+      await _type(tester, 'grace');
+      await tester.pumpAndSettle();
+
+      final fieldRect = tester.getRect(_field);
+      final saveRect = tester.getRect(_save);
+      expect(fieldRect.bottom, lessThanOrEqualTo(saveRect.top));
     });
   });
 }

@@ -26,7 +26,9 @@ import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
 import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:atomic_notes/ui/rows/settings_row.dart';
 import 'package:atomic_notes/utility/app_info.dart';
+import 'package:atomic_notes/utility/component/atomic_brand.dart';
 import 'package:atomic_notes/utility/component/profile_avatar.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -220,6 +222,27 @@ class _SettingsPageState extends State<SettingsPage> {
     ).show(context);
   }
 
+  Future<void> _setAppIcon(
+      AppearanceController controller, AppIconStyle style) async {
+    final result = await controller.setAppIcon(style);
+    if (!mounted) return;
+    if (!result.applied) {
+      const AtomicSnackBar(
+        text: "Couldn't change the app icon on this device.",
+        millis: 3000,
+        error: true,
+      ).show(context);
+      return;
+    }
+    if (!result.persisted) {
+      const AtomicSnackBar(
+        text: "Couldn't save your app icon preference.",
+        millis: 3000,
+        error: true,
+      ).show(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -263,7 +286,7 @@ class _SettingsPageState extends State<SettingsPage> {
           AtomicSpace.x8 + MediaQuery.paddingOf(context).bottom),
       children: [
         const Entrance(index: 0, child: PageTitle(SettingsPage.title)),
-        const SizedBox(height: AtomicSpace.x6),
+        const SizedBox(height: AtomicSpace.x4),
         Entrance(index: 1, child: _accountCard(context)),
         gap,
         Entrance(index: 2, child: _glance(context)),
@@ -347,6 +370,16 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: (mode) => _setTheme(appearance, mode),
                   ),
                 ),
+              if (appearance != null &&
+                  !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android)
+                ValueListenableBuilder<AppIconStyle>(
+                  valueListenable: appearance.appIcon,
+                  builder: (context, iconStyle, _) => _AppIconRow(
+                    value: iconStyle,
+                    onChanged: (style) => _setAppIcon(appearance, style),
+                  ),
+                ),
               SettingsRow(
                 key: const ValueKey('settings-mascot'),
                 icon: AtomicIcons.star,
@@ -370,6 +403,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 caption:
                     '${AppInfoText.versionLabel} · ${AppInfoText.copyright}',
                 onTap: () => _open('/appinfo'),
+              ),
+              SettingsRow(
+                key: const ValueKey('settings-developer'),
+                icon: AtomicIcons.userCircle,
+                title: 'Developer',
+                caption: 'DevBehindYou · About the maker',
+                onTap: () => _open('/developer'),
               ),
               SettingsRow(
                 key: const ValueKey('settings-terms'),
@@ -800,6 +840,214 @@ class _ThemeOption extends StatelessWidget {
                   style: AtomicType.labelMedium.copyWith(color: fg)),
             ),
             if (selected) Icon(AtomicIcons.check, size: 20, color: fg),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppIconThumb extends StatelessWidget {
+  const _AppIconThumb({required this.style, required this.size});
+
+  final AppIconStyle style;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = style == AppIconStyle.dark
+        ? AtomicBrandAssets.darkTile
+        : AtomicBrandAssets.lightTile;
+    final decodePx = (size * MediaQuery.devicePixelRatioOf(context))
+        .ceil()
+        .clamp(1, 512)
+        .toInt();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.2125),
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        cacheWidth: decodePx,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+        filterQuality: FilterQuality.medium,
+      ),
+    );
+  }
+}
+
+/// The App icon row inside Settings -> Appearance, letting the person switch
+/// the launcher icon between the light and dark Atomic tiles.
+class _AppIconRow extends StatelessWidget {
+  const _AppIconRow({required this.value, required this.onChanged});
+
+  final AppIconStyle value;
+  final ValueChanged<AppIconStyle> onChanged;
+
+  static const List<(AppIconStyle, String)> _options = [
+    (AppIconStyle.light, 'Light icon'),
+    (AppIconStyle.dark, 'Dark icon'),
+  ];
+
+  static const double _thumbSize = 28;
+
+  static bool _fitsRow(BuildContext context, double width) {
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final (_, label) in _options) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: AtomicType.labelMedium),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    final cardWidth = (width - AtomicSpace.x2) / _options.length;
+    // Horizontal padding (2*x3) + selected border (4) + thumb + gap + check (x1 + 18).
+    const horizontalChrome = 2 * AtomicSpace.x3 +
+        4 +
+        _thumbSize +
+        AtomicSpace.x2 +
+        AtomicSpace.x1 +
+        18;
+    return widest + horizontalChrome <= cardWidth;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      key: const ValueKey('settings-app-icon'),
+      container: true,
+      explicitChildNodes: true,
+      label: 'App icon',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AtomicSpace.x4, vertical: AtomicSpace.x3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                      color: c.surfaceInset, shape: BoxShape.circle),
+                  child: Center(child: _AppIconThumb(style: value, size: 22)),
+                ),
+                const SizedBox(width: AtomicSpace.x3),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Text('App icon',
+                        style: AtomicType.titleMedium
+                            .copyWith(color: c.textPrimary)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AtomicSpace.x3),
+            LayoutBuilder(
+              builder: (context, box) {
+                final cards = [
+                  for (final (style, label) in _options)
+                    _AppIconOption(
+                      style: style,
+                      label: label,
+                      selected: style == value,
+                      onTap: () {
+                        if (style == value) return;
+                        AtomicHaptics.play(AtomicHaptic.selection);
+                        onChanged(style);
+                      },
+                    ),
+                ];
+                if (_fitsRow(context, box.maxWidth)) {
+                  return Row(
+                    key: const ValueKey('settings-app-icon-row'),
+                    children: [
+                      Expanded(child: cards[0]),
+                      const SizedBox(width: AtomicSpace.x2),
+                      Expanded(child: cards[1]),
+                    ],
+                  );
+                }
+                return Column(
+                  key: const ValueKey('settings-app-icon-stacked'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    cards[0],
+                    const SizedBox(height: AtomicSpace.x2),
+                    cards[1],
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppIconOption extends StatelessWidget {
+  const _AppIconOption({
+    required this.style,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppIconStyle style;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AtomicPressable(
+      key: ValueKey('settings-app-icon-${style.name}'),
+      selected: selected,
+      semanticsLabel: label,
+      excludeSemantics: true,
+      borderRadius: AtomicRadius.smallAll,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: AtomicMotion.fade(context, AtomicMotion.quick),
+        constraints: const BoxConstraints(minHeight: AtomicSpace.minTarget + 8),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AtomicSpace.x3, vertical: AtomicSpace.x2),
+        decoration: BoxDecoration(
+          color: c.surfaceInset,
+          borderRadius: AtomicRadius.smallAll,
+          border: Border.all(
+            color: selected ? c.accent : c.outline,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            _AppIconThumb(style: style, size: _AppIconRow._thumbSize),
+            const SizedBox(width: AtomicSpace.x2),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: AtomicType.labelMedium.copyWith(color: c.textPrimary),
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: AtomicSpace.x1),
+              Icon(AtomicIcons.check, size: 18, color: c.accentText),
+            ],
           ],
         ),
       ),

@@ -432,7 +432,7 @@ class _EncryptionPageState extends State<EncryptionPage> {
                   children: [
                     const Entrance(
                         index: 0, child: PageTitle(EncryptionPage.title)),
-                    const SizedBox(height: AtomicSpace.x2),
+                    const SizedBox(height: AtomicSpace.x4),
                     for (var i = 0; i < body.length; i++)
                       Entrance(index: i + 1, child: body[i]),
                   ],

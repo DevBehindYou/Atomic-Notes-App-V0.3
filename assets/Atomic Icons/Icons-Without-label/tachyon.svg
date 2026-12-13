@@ -1,9 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="100%" height="100%" role="img" aria-label="Tachyon">
-  <rect width="320" height="320" fill="#F4F5F1" />
-  <g transform="translate(160,160)">
-    <line x1="-96" y1="-24" x2="-40" y2="-24" stroke="#3A2FF0" stroke-width="6" stroke-linecap="round" opacity="0.35" />
-    <line x1="-104" y1="0" x2="-32" y2="0" stroke="#3A2FF0" stroke-width="6" stroke-linecap="round" opacity="0.6" />
-    <line x1="-96" y1="24" x2="-40" y2="24" stroke="#3A2FF0" stroke-width="6" stroke-linecap="round" opacity="0.35" />
-    <path d="M -8 -46 L 62 0 L -8 46 Z" fill="#15171B" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Tachyon">
+<defs>
+    <linearGradient id="tachyonDart" x1="15%" y1="85%" x2="85%" y2="15%">
+      <stop offset="0%" stop-color="#B34700"/>
+      <stop offset="55%" stop-color="#FE6902"/>
+      <stop offset="100%" stop-color="#FFB27D"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(56,64) rotate(-38)">
+    <ellipse cx="0" cy="0" rx="18" ry="42" fill="none" stroke="#1F1FFF" stroke-width="3" opacity="0.85"/>
+    <ellipse cx="0" cy="0" rx="18" ry="42" fill="none" stroke="#8C8CFF" stroke-width="1.2" stroke-dasharray="10 18"/>
+    <ellipse cx="-14" cy="0" rx="12" ry="29" fill="none" stroke="#757575" stroke-width="2.4"/>
   </g>
+  <line x1="18" y1="88" x2="38" y2="68" stroke="#FE6902" stroke-width="3.5" stroke-linecap="round" opacity="0.6"/>
+  <line x1="28" y1="98" x2="48" y2="78" stroke="#8C8CFF" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+  <path d="M 32 70 L 94 26 L 62 90 L 55 67 Z" fill="url(#tachyonDart)" stroke="#1B1B1B" stroke-opacity="0.35" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 36 69 L 92 28 L 56 66 Z" fill="#FFE0C7" opacity="0.55"/>
+  <circle cx="93" cy="27" r="6.5" fill="#FE6902" stroke="#F6F6F6" stroke-width="2"/>
 </svg>

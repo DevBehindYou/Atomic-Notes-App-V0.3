@@ -372,7 +372,7 @@ class _BioAuthPageState extends State<BioAuthPage> {
                   children: [
                     const Entrance(
                         index: 0, child: PageTitle(BioAuthPage.title)),
-                    const SizedBox(height: AtomicSpace.x2),
+                    const SizedBox(height: AtomicSpace.x4),
                     Entrance(
                       index: 1,
                       child: SettingsGroup(

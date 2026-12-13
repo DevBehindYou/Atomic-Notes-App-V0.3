@@ -15,6 +15,7 @@ abstract final class AtomicInputDecoration {
     String? errorText,
     bool multiline = false,
     Widget? prefixIcon,
+    BoxConstraints? prefixIconConstraints,
     Widget? suffixIcon,
     TextStyle? hintStyle,
     EdgeInsetsGeometry? contentPadding,
@@ -32,6 +33,7 @@ abstract final class AtomicInputDecoration {
       hintStyle:
           hintStyle ?? AtomicType.bodyLarge.copyWith(color: c.textSecondary),
       prefixIcon: prefixIcon,
+      prefixIconConstraints: prefixIconConstraints,
       suffixIcon: suffixIcon,
       contentPadding: contentPadding ??
           const EdgeInsets.symmetric(
@@ -86,7 +88,10 @@ class AtomicTextField extends StatelessWidget {
     this.inputFormatters,
     this.onChanged,
     this.onSubmitted,
+    this.prefixIcon,
+    this.prefixIconConstraints,
     this.suffixIcon,
+    this.contentPadding,
     this.style,
     this.hintStyle,
     this.textAlign = TextAlign.start,
@@ -111,7 +116,10 @@ class AtomicTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final Widget? prefixIcon;
+  final BoxConstraints? prefixIconConstraints;
   final Widget? suffixIcon;
+  final EdgeInsetsGeometry? contentPadding;
 
   /// Defaults to `bodyLarge` in the primary text colour.
   final TextStyle? style;
@@ -150,8 +158,11 @@ class AtomicTextField extends StatelessWidget {
         hintText: hintText,
         errorText: errorText,
         multiline: (maxLines ?? 2) > 1 && !obscureText,
+        prefixIcon: prefixIcon,
+        prefixIconConstraints: prefixIconConstraints,
         suffixIcon: suffixIcon,
         hintStyle: hintStyle,
+        contentPadding: contentPadding,
       ),
     );
     if (label == null) return field;

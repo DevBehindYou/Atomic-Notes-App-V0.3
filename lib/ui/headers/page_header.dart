@@ -84,18 +84,23 @@ class AtomicPageHeader extends StatelessWidget {
   }
 }
 
-/// A page's large title under the header: `headlineLarge`, left-aligned,
-/// with the screen margin.
+/// A page's large title under the header: `headlineLarge`, left-aligned.
+/// Scrollable page bodies already apply `screenMargin` horizontally, so
+/// `PageTitle` adds only top spacing by default; set [inset] to `true` when
+/// placed directly inside an unpadded column.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.text, {super.key});
+  const PageTitle(this.text, {super.key, this.inset = false});
 
   final String text;
+  final bool inset;
 
   @override
   Widget build(BuildContext context) {
-    final margin = AtomicSpace.screenMargin(MediaQuery.sizeOf(context).width);
+    final hPad = inset
+        ? AtomicSpace.screenMargin(MediaQuery.sizeOf(context).width)
+        : 0.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(margin, AtomicSpace.x2, margin, 0),
+      padding: EdgeInsets.fromLTRB(hPad, AtomicSpace.x2, hPad, 0),
       child: Semantics(
         header: true,
         child: Text(
