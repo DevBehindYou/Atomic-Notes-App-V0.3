@@ -122,6 +122,26 @@ void _expectFits(WidgetTester tester, double aspect,
 }
 
 void main() {
+  testWidgets('portrait thumbnail semantic bounds match its tappable surface',
+      (tester) async {
+    await _open(tester, _note(108, 246), size: const Size(393, 894));
+    final opener = find.byTooltip('View note image');
+    await tester.ensureVisible(opener);
+    await tester.pumpAndSettle();
+    final surface = tester.getRect(opener);
+    final button = find.semantics.byLabel('View note image');
+    expect(button, findsOneWidget);
+    expect(surface.width, lessThan(180));
+    expect(button.evaluate().single.rect.size, surface.size);
+    expect(find.semantics.byLabel('Remove image'), findsOneWidget);
+    tester.semantics.tap(button);
+    await tester.pump();
+    expect(find.byType(NoteImageViewer), findsOneWidget);
+    await tester.tap(find.byTooltip('Close image'));
+    await tester.pumpAndSettle();
+    expect(opener, findsOneWidget);
+  });
+
   for (final dimensions in [const Size(240, 80), const Size(80, 240)]) {
     testWidgets(
         'whole ${dimensions.aspectRatio > 1 ? 'landscape' : 'portrait'} image fits popup',
