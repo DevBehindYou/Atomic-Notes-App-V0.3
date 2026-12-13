@@ -116,6 +116,34 @@ void main() {
   });
 
   group('avatar popup', () {
+    for (final ratio in [1.0, 2.75, 3.0, 6.0]) {
+      testWidgets('picker bounds all avatar decodes at ${ratio}x',
+          (tester) async {
+        _phone(tester);
+        tester.view.devicePixelRatio = ratio;
+        tester.view.physicalSize = const Size(360, 800) * ratio;
+        await _openPicker(tester);
+        for (final path in Avatars.all) {
+          final image = find.descendant(
+            of: find.byKey(ValueKey(path)),
+            matching: find.byType(Image),
+          );
+          final provider = tester.widget<Image>(image).image;
+          final size = tester.getSize(image);
+          expect(size, const Size.square(58));
+          final pixels = (size.width * ratio).ceil();
+          if (pixels < 306) {
+            expect(provider, isA<ResizeImage>());
+            final resized = provider as ResizeImage;
+            expect(resized.width, pixels);
+            expect((resized.imageProvider as AssetImage).assetName, path);
+          } else {
+            expect((provider as AssetImage).assetName, path);
+          }
+        }
+      });
+    }
+
     testWidgets('shows all 14, and tapping one sets it and closes',
         (tester) async {
       _phone(tester);
