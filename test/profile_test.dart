@@ -204,6 +204,7 @@ void main() {
 
       expect(find.text('Off'), findsOneWidget);
       await tester.ensureVisible(find.text('Two-factor authentication'));
+      await tester.pump();
       await tester.tap(find.text('Two-factor authentication'));
       await tester.pumpAndSettle();
 
@@ -214,6 +215,7 @@ void main() {
       await openPage(tester);
 
       await tester.ensureVisible(find.byKey(const ValueKey('profile-public')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('profile-public')));
       await tester.pump();
 

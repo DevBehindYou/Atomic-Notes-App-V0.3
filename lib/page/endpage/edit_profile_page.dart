@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:atomic_notes/api/atomic_notes_api.dart';
 import 'package:atomic_notes/profile/profile_store.dart';
@@ -248,6 +249,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
       "Couldn't confirm the update. Try again.";
 
   final ScrollController _scroll = ScrollController();
+  final GlobalKey _usernameFieldKey = GlobalKey();
+  bool _saveBarVisible = false;
 
   /// The collapsed header title shows once the large title has scrolled away.
   final ValueNotifier<bool> _titleAway = ValueNotifier(false);
@@ -271,6 +274,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   void _edited() {
     if (_editing && mounted) setState(() {});
+  }
+
+  /// Keeps the focused username field clear of the Save bar when it grows in
+  /// above an open keyboard.
+  void _ensureFieldVisible() {
+    final ctx = _usernameFieldKey.currentContext;
+    if (!mounted || !_editing || ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: AtomicMotion.fade(context, AtomicMotion.quick),
+      curve: AtomicMotion.standardCurve,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
   }
 
   /// "Save changes" shows only while the field differs from the username.
@@ -448,6 +464,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final margin = AtomicSpace.screenMargin(MediaQuery.sizeOf(context).width);
     final bottom = MediaQuery.paddingOf(context).bottom;
     final showSave = _changed || _saving;
+    if (showSave && !_saveBarVisible && AtomicMotion.reduced(context)) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _ensureFieldVisible());
+    }
+    _saveBarVisible = showSave;
     return Scaffold(
       backgroundColor: c.canvas,
       body: SafeArea(
@@ -482,6 +503,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
               AnimatedSize(
                 duration: AtomicMotion.fade(context, AtomicMotion.quick),
                 alignment: Alignment.topCenter,
+                onEnd: () {
+                  if (_changed || _saving) _ensureFieldVisible();
+                },
                 child: showSave
                     ? Padding(
                         padding: EdgeInsets.fromLTRB(margin, AtomicSpace.x3,
@@ -577,6 +601,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           username: _username,
           editing: _editing,
           controller: _usernameController,
+          fieldKey: _usernameFieldKey,
           onEdit: _startEditing,
           onCancel: _stopEditing,
           onCopy: _copyUsername,
@@ -637,13 +662,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 }
 
-/// The username row of the Account group: the name with Copy and Edit, or a
-/// field with Cancel while editing.
+/// The username row of the Account group: the handle above a calm action bar
+/// (Copy and Edit, plus Refresh when needed), or an aligned full-width field
+/// with Cancel while editing.
 class _UsernameRow extends StatelessWidget {
   const _UsernameRow({
     required this.username,
     required this.editing,
     required this.controller,
+    this.fieldKey,
     required this.onEdit,
     required this.onCancel,
     required this.onCopy,
@@ -655,6 +682,7 @@ class _UsernameRow extends StatelessWidget {
   final String? username;
   final bool editing;
   final TextEditingController controller;
+  final Key? fieldKey;
   final VoidCallback onEdit;
   final VoidCallback onCancel;
   final VoidCallback onCopy;
@@ -670,91 +698,256 @@ class _UsernameRow extends StatelessWidget {
 
   static const String staleLabel = 'Saved on this device · may be out of date';
 
+  /// Whether every action pill fits on one line inside an equal share of [width].
+  static bool _actionsFit(
+    BuildContext context,
+    double width,
+    List<_HandleAction> actions,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final action in actions) {
+      final painter = TextPainter(
+        text: TextSpan(text: action.label, style: AtomicType.labelMedium),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    final slot =
+        (width - (actions.length - 1) * AtomicSpace.x2) / actions.length;
+    // Pill horizontal padding (2 * x2) + 16 dp icon + 6 dp gap.
+    return widest + 2 * AtomicSpace.x2 + 22 <= slot;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final shown = username == null ? 'Loading…' : '@$username';
+    final actions = <_HandleAction>[
+      if (onRefresh != null)
+        _HandleAction(
+          actionKey: const ValueKey('profile-handle-refresh'),
+          icon: AtomicIcons.refresh,
+          label: 'Refresh',
+          tooltip: 'Refresh username',
+          onPressed: onRefresh,
+        ),
+      _HandleAction(
+        icon: AtomicIcons.copy,
+        label: 'Copy',
+        tooltip: 'Copy username',
+        onPressed: username == null ? null : onCopy,
+      ),
+      _HandleAction(
+        actionKey: const ValueKey('profile-username-edit'),
+        icon: AtomicIcons.pencil,
+        label: 'Edit',
+        tooltip: 'Edit username',
+        onPressed: username == null ? null : onEdit,
+      ),
+    ];
+
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: SettingsRow.minHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(
             horizontal: AtomicSpace.x4, vertical: AtomicSpace.x3),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration:
-                  BoxDecoration(color: c.surfaceInset, shape: BoxShape.circle),
-              child: Icon(AtomicIcons.user, size: 20, color: c.textPrimary),
-            ),
-            const SizedBox(width: AtomicSpace.x3),
-            Expanded(
-              child: editing
-                  ? AtomicTextField(
-                      key: const ValueKey('profile-username-field'),
-                      controller: controller,
-                      label: 'Username',
-                      hintText: 'Enter username',
-                      autofocus: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textCapitalization: TextCapitalization.none,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => onSubmitted(),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('Username',
-                            style: AtomicType.titleMedium
-                                .copyWith(color: c.textPrimary)),
-                        Text(shown,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AtomicType.bodySmall
-                                .copyWith(color: c.textSecondary)),
-                        if (stale)
-                          Text(staleLabel,
-                              key: const ValueKey('profile-handle-stale'),
-                              style: AtomicType.bodySmall
-                                  .copyWith(color: c.textSecondary)),
-                      ],
-                    ),
-            ),
-            const SizedBox(width: AtomicSpace.x2),
-            if (editing)
-              AtomicIconButton(
-                icon: AtomicIcons.x,
-                tooltip: 'Cancel',
-                onCard: true,
-                onPressed: onCancel,
-              )
-            else ...[
-              if (onRefresh != null)
-                AtomicIconButton(
-                  key: const ValueKey('profile-handle-refresh'),
-                  icon: AtomicIcons.refresh,
-                  tooltip: 'Refresh username',
-                  onCard: true,
-                  onPressed: onRefresh,
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                      color: c.surfaceInset, shape: BoxShape.circle),
+                  child: Icon(AtomicIcons.user, size: 20, color: c.textPrimary),
                 ),
-              AtomicIconButton(
-                icon: AtomicIcons.copy,
-                tooltip: 'Copy username',
-                onCard: true,
-                onPressed: username == null ? null : onCopy,
-              ),
-              AtomicIconButton(
-                key: const ValueKey('profile-username-edit'),
-                icon: AtomicIcons.pencil,
-                tooltip: 'Edit username',
-                onCard: true,
-                onPressed: username == null ? null : onEdit,
+                const SizedBox(width: AtomicSpace.x3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Username',
+                          style: AtomicType.titleMedium
+                              .copyWith(color: c.textPrimary)),
+                      if (!editing)
+                        Text(
+                          shown,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AtomicType.bodyMedium
+                              .copyWith(color: c.textSecondary),
+                        ),
+                    ],
+                  ),
+                ),
+                if (editing) ...[
+                  const SizedBox(width: AtomicSpace.x2),
+                  AtomicIconButton(
+                    icon: AtomicIcons.x,
+                    tooltip: 'Cancel',
+                    onCard: true,
+                    onPressed: onCancel,
+                  ),
+                ],
+              ],
+            ),
+            if (!editing && stale) ...[
+              const SizedBox(height: AtomicSpace.x2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(AtomicIcons.infoCircle,
+                      size: 14, color: c.textSecondary),
+                  const SizedBox(width: AtomicSpace.x2),
+                  Flexible(
+                    child: Text(
+                      staleLabel,
+                      key: const ValueKey('profile-handle-stale'),
+                      style:
+                          AtomicType.bodySmall.copyWith(color: c.textSecondary),
+                    ),
+                  ),
+                ],
               ),
             ],
+            SizedBox(height: editing ? AtomicSpace.x3 : AtomicSpace.x2),
+            if (editing)
+              Padding(
+                key: fieldKey,
+                padding: const EdgeInsets.only(bottom: AtomicSpace.x1),
+                child: Semantics(
+                  container: true,
+                  label: 'Username',
+                  child: AtomicTextField(
+                    key: const ValueKey('profile-username-field'),
+                    controller: controller,
+                    hintText: 'Enter username',
+                    autofocus: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textCapitalization: TextCapitalization.none,
+                    textInputAction: TextInputAction.done,
+                    prefixIcon: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                          start: AtomicSpace.x4, end: AtomicSpace.x1),
+                      child: Text('@',
+                          style: AtomicType.bodyLarge
+                              .copyWith(color: c.textSecondary)),
+                    ),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 0, minHeight: 0),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AtomicSpace.x4, vertical: AtomicSpace.x3),
+                    onSubmitted: (_) => onSubmitted(),
+                  ),
+                ),
+              )
+            else
+              LayoutBuilder(
+                builder: (context, box) {
+                  if (_actionsFit(context, box.maxWidth, actions)) {
+                    return Row(
+                      children: [
+                        for (final (i, action) in actions.indexed) ...[
+                          if (i > 0) const SizedBox(width: AtomicSpace.x2),
+                          Expanded(child: _HandleActionPill(action: action)),
+                        ],
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, action) in actions.indexed) ...[
+                        if (i > 0) const SizedBox(height: AtomicSpace.x2),
+                        _HandleActionPill(action: action),
+                      ],
+                    ],
+                  );
+                },
+              ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HandleAction {
+  const _HandleAction({
+    this.actionKey,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final Key? actionKey;
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback? onPressed;
+}
+
+class _HandleActionPill extends StatelessWidget {
+  const _HandleActionPill({required this.action});
+
+  final _HandleAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final enabled = action.onPressed != null;
+    final fg = enabled ? c.textPrimary : c.textDisabled;
+    return Tooltip(
+      key: action.actionKey,
+      message: action.tooltip,
+      excludeFromSemantics: true,
+      child: AtomicPressable(
+        onTap: action.onPressed,
+        semanticsLabel: action.tooltip,
+        excludeSemantics: true,
+        borderRadius: AtomicRadius.pill,
+        child: SizedBox(
+          width: double.infinity,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surfaceInset,
+              borderRadius: AtomicRadius.pill,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AtomicSpace.x2, vertical: AtomicSpace.x2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(action.icon, size: 16, color: fg),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        action.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AtomicType.labelMedium.copyWith(color: fg),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

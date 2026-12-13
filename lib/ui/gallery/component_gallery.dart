@@ -167,7 +167,7 @@ class _ComponentGalleryState extends State<ComponentGallery> {
                       ),
                     ],
                   ),
-                  const PageTitle('Components'),
+                  const PageTitle('Components', inset: true),
                   _Section('Buttons', [
                     for (final v in AtomicButtonVariant.values)
                       AtomicButton(label: v.name, variant: v, onPressed: _noop),

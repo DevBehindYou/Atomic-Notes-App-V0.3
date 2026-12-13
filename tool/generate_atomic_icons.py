@@ -74,6 +74,25 @@ def codepoints(css: str) -> dict[str, int]:
     return {name: int(hex_, 16) for name, hex_ in RULE.findall(css)}
 
 
+def fix_horizontal_metrics(font: TTFont) -> None:
+    """Align each glyph's hmtx left sidebearing with its glyf xMin.
+
+    Tabler's svg2ttf build writes lsb=0 with head.flags bit 1 clear, which
+    causes FreeType/Skia to shift glyphs flush left inside their advance box.
+    """
+    glyf = font["glyf"]
+    hmtx = font["hmtx"]
+    for glyph_name in font.getGlyphOrder():
+        glyph = glyf[glyph_name]
+        if glyph.numberOfContours == 0:
+            continue
+        if not hasattr(glyph, "xMin"):
+            glyph.recalcBounds(glyf)
+        advance, _ = hmtx[glyph_name]
+        hmtx[glyph_name] = (advance, glyph.xMin)
+    font["head"].flags |= 0x0002
+
+
 def subset_font(font_bytes: bytes, wanted: dict[str, int], family: str) -> bytes:
     font = TTFont(io.BytesIO(font_bytes), recalcTimestamp=False)
     options = subset.Options()
@@ -84,6 +103,7 @@ def subset_font(font_bytes: bytes, wanted: dict[str, int], family: str) -> bytes
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=sorted(wanted.values()))
     subsetter.subset(font)
+    fix_horizontal_metrics(font)
     # A distinct family name avoids any clash with a system Tabler install.
     for record in font["name"].names:
         if record.nameID in (1, 4, 16):

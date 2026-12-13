@@ -56,8 +56,8 @@ void main() {
         find.descendant(
             of: card, matching: find.byIcon(AtomicIcons.starFilled)),
         findsOneWidget);
-    expect(find.descendant(of: card, matching: find.text('Important')),
-        findsOneWidget);
+    expect(
+        find.descendant(of: card, matching: find.text('Imp')), findsOneWidget);
 
     bloc.add(const NotesQueryChanged('mIlEsToNe'));
     await tester.pump();

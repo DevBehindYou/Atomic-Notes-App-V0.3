@@ -1,5 +1,5 @@
 import 'dart:ui' as ui;
-import 'dart:io';
+
 import 'package:atomic_notes/utility/component/atomic_splash_mark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,52 +32,59 @@ String asset(WidgetTester tester) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('bundled static fallbacks exactly match the supplied GIF first frames',
+
+  test(
+      'bundled light and dark transparent splash PNGs decode cleanly at 480 px',
       () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    for (final pair in [
-      [AtomicSplashAssets.lightAnimation, AtomicSplashAssets.lightStill],
-      [AtomicSplashAssets.darkAnimation, AtomicSplashAssets.darkStill],
+    for (final path in [
+      AtomicSplashAssets.lightStill,
+      AtomicSplashAssets.darkStill,
     ]) {
-      final gif = await File(pair[0]).readAsBytes();
-      final png = await rootBundle.load(pair[1]);
-      final animation = await ui.instantiateImageCodec(gif);
-      final still = await ui.instantiateImageCodec(png.buffer.asUint8List());
+      final png = await rootBundle.load(path);
+      final codec = await ui.instantiateImageCodec(png.buffer.asUint8List());
       try {
-        expect(animation.frameCount, 100);
-        final first = await animation.getNextFrame();
-        final static = await still.getNextFrame();
+        final frame = await codec.getNextFrame();
         try {
-          expect(first.image.width, 480);
-          expect(first.image.height, 480);
-          expect(await static.image.toByteData(), isNotNull);
-          final sourcePixels = await first.image.toByteData();
-          final stillPixels = await static.image.toByteData();
-          expect(stillPixels!.buffer.asUint8List(),
-              sourcePixels!.buffer.asUint8List());
+          expect(frame.image.width, 480);
+          expect(frame.image.height, 480);
+          final data =
+              await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          expect(data, isNotNull);
+          final bytes = data!.buffer.asUint8List();
+          // Verify true transparent canvas corners (`alpha == 0`) with opaque logo strokes.
+          expect(bytes[3], 0, reason: '$path should have transparent corners');
+          var hasOpaque = false;
+          for (var i = 3; i < bytes.length; i += 4) {
+            if (bytes[i] == 255) {
+              hasOpaque = true;
+              break;
+            }
+          }
+          expect(hasOpaque, isTrue, reason: path);
         } finally {
-          first.image.dispose();
-          static.image.dispose();
+          frame.image.dispose();
         }
       } finally {
-        animation.dispose();
-        still.dispose();
+        codec.dispose();
       }
     }
   });
 
-  test('splash animation sources are preserved but excluded from the bundle',
+  test('bundles transparent theme splash PNGs without retired spin GIFs',
       () async {
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     expect(
         manifest.listAssets(),
         containsAll(
             [AtomicSplashAssets.lightStill, AtomicSplashAssets.darkStill]));
+    expect(
+        manifest.listAssets(),
+        isNot(
+            contains('assets/new-atomic-icons/gif/atomic-spin-on-light.gif')));
     expect(manifest.listAssets(),
-        isNot(contains(AtomicSplashAssets.lightAnimation)));
-    expect(manifest.listAssets(),
-        isNot(contains(AtomicSplashAssets.darkAnimation)));
+        isNot(contains('assets/new-atomic-icons/gif/atomic-spin-on-dark.gif')));
   });
+
   testWidgets('static mark exposes its accessible Atomic Notes image label',
       (tester) async {
     final semantics = tester.ensureSemantics();
@@ -86,8 +93,9 @@ void main() {
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
   });
+
   testWidgets(
-      'uses only the static supplied artwork matching actual theme brightness',
+      'uses the transparent light/dark artwork matching actual theme brightness',
       (tester) async {
     for (final brightness in Brightness.values) {
       await open(tester, brightness: brightness);
@@ -100,7 +108,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('reduced motion uses a still Atomic first frame in both themes',
+  testWidgets('reduced motion uses the same static theme artwork',
       (tester) async {
     for (final brightness in Brightness.values) {
       await open(tester, brightness: brightness, reducedMotion: true);
@@ -133,8 +141,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a covered route keeps only the still first frame',
-      (tester) async {
+  testWidgets('a covered route keeps only the still artwork', (tester) async {
     final navigation = GlobalKey<NavigatorState>();
     await tester.pumpWidget(MaterialApp(
       navigatorKey: navigation,

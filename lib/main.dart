@@ -13,6 +13,7 @@ import 'package:atomic_notes/page/endpage/bio_auth_page.dart';
 import 'package:atomic_notes/page/endpage/cloud_sync_page.dart';
 import 'package:atomic_notes/page/endpage/cloud_notes_page.dart';
 import 'package:atomic_notes/page/endpage/danger_zone_page.dart';
+import 'package:atomic_notes/page/endpage/developer_about_page.dart';
 import 'package:atomic_notes/page/endpage/encryption_page.dart';
 import 'package:atomic_notes/page/endpage/energy_page.dart';
 import 'package:atomic_notes/page/endpage/user_sessions_page.dart';
@@ -175,6 +176,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               '/onboardingscreen': (context) => const OnBoardingScreen(),
               '/energyintro': (context) => const EnergyIntroScreen(),
               '/appinfo': (context) => const AppInfo(),
+              '/developer': (context) => const DeveloperAboutPage(),
               '/lockscreen': (context) => const LockScreen(),
               '/twofactor': (context) => const TwoFactorPage(),
               '/twofactorgate': (context) => const TwoFactorGatePage(),

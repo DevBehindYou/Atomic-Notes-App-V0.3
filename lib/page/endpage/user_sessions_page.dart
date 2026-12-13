@@ -277,6 +277,7 @@ class _UserSessionsPageState extends State<UserSessionsPage> {
           AtomicSpace.x8 + MediaQuery.paddingOf(context).bottom),
       children: [
         const Entrance(index: 0, child: PageTitle(UserSessionsPage.title)),
+        const SizedBox(height: AtomicSpace.x2),
         Entrance(
           index: 1,
           child: Text(

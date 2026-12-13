@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <!-- True transparent cutouts around each neural node -->
+    <mask id="devatomic-dark-cutout">
+      <rect x="-60" y="-60" width="120" height="120" fill="white"/>
+      <circle cx="41.57" cy="-24" r="7.2" fill="black"/>
+      <circle cx="-41.57" cy="-24" r="7.2" fill="black"/>
+      <circle cx="0" cy="48" r="7.2" fill="black"/>
+    </mask>
+  </defs>
+
+  <g transform="translate(60, 60)">
+    <!-- Orbital Paths -->
+    <g mask="url(#devatomic-dark-cutout)">
+      <ellipse cx="0" cy="0" rx="48" ry="18.5" fill="none" stroke="#393737" stroke-width="2.75" transform="rotate(-30)"/>
+      <ellipse cx="0" cy="0" rx="48" ry="18.5" fill="none" stroke="#E5E5E5" stroke-width="2.5" transform="rotate(30)"/>
+      <ellipse cx="0" cy="0" rx="48" ry="18.5" fill="none" stroke="#FE6902" stroke-width="2.5" transform="rotate(90)"/>
+    </g>
+
+    <!-- Nucleus -->
+    <circle cx="0" cy="0" r="11" fill="#FE6902"/>
+    <circle cx="0" cy="0" r="4.5" fill="#F6F6F6"/>
+
+    <!-- Neural Nodes -->
+    <circle cx="41.57" cy="-24" r="5" fill="#1F1FFF"/>
+    <circle cx="-41.57" cy="-24" r="5" fill="#FF1500"/>
+    <circle cx="0" cy="48" r="5" fill="#FE6902"/>
+  </g>
+</svg>

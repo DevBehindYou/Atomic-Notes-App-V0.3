@@ -283,7 +283,7 @@ void main() {
           tester.widget<Text>(find.text('Urgent plan')).style!.color,
           expectedTitle,
         );
-        expect(find.text('Important'), findsOneWidget);
+        expect(find.text('Imp'), findsOneWidget);
         expect(find.byIcon(AtomicIcons.starFilled), findsOneWidget);
         expect(
           _contrast(expectedTitle, expectedSurface),
@@ -320,6 +320,7 @@ void main() {
         box = _cardBox(tester);
         expect(box.color, c.accent);
         expect(find.byIcon(AtomicIcons.pinFilled), findsOneWidget);
+        expect(find.text('Imp'), findsOneWidget);
         expect(find.byIcon(AtomicIcons.starFilled), findsOneWidget);
         expect(
           tester.widget<StatusChip>(find.byType(StatusChip)).tone,

@@ -222,6 +222,11 @@ void main() {
       final hero = find.byKey(const ValueKey('energy-hero'));
       final c = _c(tester, hero);
       expect(tester.widget<AtomicCard>(hero).color, c.accent);
+      final well = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey('energy-hero-atom-well')));
+      final wellDeco = well.decoration as BoxDecoration;
+      expect(wellDeco.shape, BoxShape.circle);
+      expect(wellDeco.color, c.onAccent);
       expect(find.descendant(of: hero, matching: find.text('Atomic energy')),
           findsOneWidget);
       final balance =

@@ -777,6 +777,7 @@ class _MascotState extends State<_Mascot> {
   final OverlayPortalController _bubble = OverlayPortalController();
   final LayerLink _anchor = LayerLink();
   Timer? _autoHide;
+  bool _ring = false;
 
   void _onTap() {
     unawaited(AtomicHaptics.play(AtomicHaptic.light));
@@ -799,6 +800,7 @@ class _MascotState extends State<_Mascot> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final art = _Mascot.artFor(MediaQuery.sizeOf(context).width);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final start = rtl ? Alignment.topRight : Alignment.topLeft;
@@ -828,22 +830,43 @@ class _MascotState extends State<_Mascot> {
             ),
           ),
         ),
-        child: MascotStage(
-          key: const ValueKey('home-mascot-stage'),
-          size: art + MascotStage.padding * 2,
-          // The strip scrolled away, or Home covered: no frames.
-          child: ValueListenableBuilder<bool>(
-            valueListenable: widget.onScreen,
-            builder: (context, onScreen, child) =>
-                TickerMode(enabled: onScreen, child: child!),
-            child: ClipRect(
-              key: const ValueKey('mascot-character'),
-              child: DevBehindYouMascot(
-                size: art,
-                interactive: true,
-                clipRest: const Duration(seconds: 2),
-                onAdvance: _onTap,
-                semanticActionLabel: 'show sync status and change animation',
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) {
+            final ring = focused &&
+                FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional;
+            if (ring != _ring) setState(() => _ring = ring);
+          },
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: _ring ? c.focus : const Color(0x00000000),
+                width: 2,
+              ),
+            ),
+            child: MascotStage(
+              key: const ValueKey('home-mascot-stage'),
+              size: art + MascotStage.padding * 2,
+              // The strip scrolled away, or Home covered: no frames.
+              child: ValueListenableBuilder<bool>(
+                valueListenable: widget.onScreen,
+                builder: (context, onScreen, child) =>
+                    TickerMode(enabled: onScreen, child: child!),
+                child: ClipOval(
+                  key: const ValueKey('mascot-character'),
+                  child: DevBehindYouMascot(
+                    size: art,
+                    interactive: true,
+                    clipRest: const Duration(seconds: 2),
+                    onAdvance: _onTap,
+                    semanticActionLabel:
+                        'show sync status and change animation',
+                  ),
+                ),
               ),
             ),
           ),

@@ -1,36 +1,25 @@
-<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="magnetBlue" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#2e2eff" />
-      <stop offset="100%" stop-color="#6b6bff" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Monopole">
+<defs>
+    <linearGradient id="monopoleNorth" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF9647"/>
+      <stop offset="55%" stop-color="#FE6902"/>
+      <stop offset="100%" stop-color="#B34700"/>
     </linearGradient>
-    <linearGradient id="magnetBlack" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#333" />
-      <stop offset="100%" stop-color="#111" />
+    <linearGradient id="monopoleSouth" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5252FF"/>
+      <stop offset="60%" stop-color="#1F1FFF"/>
+      <stop offset="100%" stop-color="#121270"/>
     </linearGradient>
-    <filter id="shadowM" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="5" dy="8" stdDeviation="4" flood-color="#000" flood-opacity="0.4"/>
-    </filter>
   </defs>
-  <!-- Radiating decay particles -->
-  <g fill="#333">
-    <circle cx="60" cy="50" r="5" filter="url(#shadowM)"/>
-    <circle cx="140" cy="45" r="4" filter="url(#shadowM)"/>
-    <circle cx="45" cy="140" r="6" filter="url(#shadowM)"/>
-    <circle cx="155" cy="150" r="5" filter="url(#shadowM)"/>
-    <circle cx="100" cy="35" r="4" filter="url(#shadowM)"/>
-    <circle cx="35" cy="100" r="5" filter="url(#shadowM)"/>
+  <ellipse cx="60" cy="63" rx="46" ry="17" fill="none" stroke="#8C8CFF" stroke-width="2.6" transform="rotate(-14 60 63)" opacity="0.8"/>
+  <g transform="translate(60,60) rotate(14)">
+    <path d="M -22 0 L -22 22 A 22 10 0 0 0 22 22 L 22 0 Z" fill="url(#monopoleSouth)" stroke="#8C8CFF" stroke-width="1.8"/>
+    <rect x="-23.5" y="-3.5" width="47" height="7" rx="3.5" fill="#F6F6F6" stroke="#393737" stroke-width="1.4"/>
+    <path d="M -22 -22 L -22 -2 A 22 9 0 0 0 22 -2 L 22 -22 Z" fill="url(#monopoleNorth)" stroke="#B34700" stroke-width="1.4"/>
+    <ellipse cx="0" cy="-22" rx="22" ry="9" fill="#FF9647" stroke="#FFE0C7" stroke-width="1.5"/>
   </g>
-  
-  <!-- Magnet Body (Isometric) -->
-  <ellipse cx="100" cy="140" rx="45" ry="18" fill="#111" filter="url(#shadowM)"/>
-  <path d="M 55 100 L 55 140 A 45 18 0 0 0 145 140 L 145 100 Z" fill="url(#magnetBlack)" filter="url(#shadowM)"/>
-  <path d="M 100 100 L 100 158 A 45 18 0 0 0 145 140 L 145 100 Z" fill="url(#magnetBlue)" />
-  
-  <!-- Magnet Top Face -->
-  <ellipse cx="100" cy="100" rx="45" ry="18" fill="url(#magnetBlue)" filter="url(#shadowM)"/>
-  <path d="M 55 100 A 45 18 0 0 0 100 118 L 100 100 A 45 18 0 0 1 55 82 Z" fill="#111" />
-  
-  <!-- Magnetic Field Ring -->
-  <ellipse cx="100" cy="120" rx="80" ry="30" fill="none" stroke="#6b6bff" stroke-width="3" opacity="0.4" transform="rotate(10 100 120)"/>
+  <path d="M 16 74 A 46 17 -14 0 0 105 52" fill="none" stroke="#FE6902" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="24" cy="40" r="5" fill="#1F1FFF" stroke="#8C8CFF" stroke-width="1.6"/>
+  <circle cx="96" cy="82" r="5" fill="#FF1500" stroke="#FFE5E2" stroke-width="1.4"/>
+  <circle cx="98" cy="34" r="3.5" fill="#FE6902"/>
 </svg>

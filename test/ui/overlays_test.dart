@@ -310,7 +310,21 @@ void main() {
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
         final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+        expect(sheet.showDragHandle, isFalse);
         expect(sheet.backgroundColor, c.surface);
+        final handles = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byWidgetPredicate((w) {
+            if (w is! DecoratedBox) return false;
+            final deco = w.decoration;
+            return deco is BoxDecoration &&
+                deco.color == c.badge &&
+                tester.getSize(find.byWidget(w)) == const Size(36, 4);
+          }),
+        );
+        expect(handles, findsOneWidget,
+            reason:
+                'only AtomicSheetBody draws a handle when bottomSheetTheme sets showDragHandle');
         expect(
             tester.widget<Text>(find.text('Move to Recycle Bin')).style?.color,
             c.dangerText);

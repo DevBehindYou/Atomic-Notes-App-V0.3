@@ -1,17 +1,25 @@
 {
-  "version": 1,
+  "version": 2,
   "supportedConfiguredReleasePlatforms": [
     "android"
   ],
-  "artworkAuthority": "assets/atomic-icon.jpg (unchanged JPEG); supplied editable vector companion for transparent/native derivatives",
-  "transparencyMethod": "audited supplied vector geometry; no JPEG extension rename, color-threshold removal or AI redraw",
-  "visualBoundary": "Companion is a symmetric reconstruction, not pixel-identical JPEG extraction. On-dark intentionally substitutes Paper for Ink to preserve contrast.",
-  "colors": {
-    "paper": "#F4F5F1",
-    "ink": "#15171B",
-    "signal": "#3A2FF0"
-  },
   "sources": {
+    "new-atomic-icons/source/atomic-Icon-light.svg": {
+      "sha256": "6ce608ec3f28eb6ff88504fbc25773324405104f64ba37097594ec771fd2ba1a",
+      "operation": "unchanged supplied SVG"
+    },
+    "new-atomic-icons/source/atomic-icon-dark.svg": {
+      "sha256": "84f73adb7844df62b7043f7433b8b5c35a3777452fad575ede3de8e1ae8acb68",
+      "operation": "unchanged supplied SVG"
+    },
+    "new-atomic-icons/source/Atomic-Icon-Transparent Dark-Mode.svg": {
+      "sha256": "f9268603f54e8fc07fd4847463c2b694ae2215c5ecebd952b27d0ade626f2d9b",
+      "operation": "unchanged supplied SVG"
+    },
+    "new-atomic-icons/source/Atomic-Icon-Transparent Light-Mode.svg": {
+      "sha256": "68e9832b56be3883139709a7b2c5412090eb55cb340877daa3907e1a8ec61e0b",
+      "operation": "unchanged supplied SVG"
+    },
     "atomic-icon.jpg": {
       "sha256": "3114c97ad9fe8ce43d5760e9399be135c0a0a1608b528e3aab6f4155bfa546e9",
       "operation": "unchanged copy"
@@ -23,97 +31,30 @@
     "Atomic Icons/dotgrid-blink-transparent.gif": {
       "sha256": "208a81c983c0060f4a16252e9fabf97353c272269f639c2c0134cdac6f119377",
       "operation": "unchanged copy"
-    },
-    "new-atomic-icons/svg/atomic-icon-on-light.svg": {
-      "sha256": "d2603ad8c602cd30ca12aa182c4154c0679eef71f3ecc03c239f876b7b7e1a18",
-      "operation": "visual primitives retained; metadata omitted"
-    },
-    "new-atomic-icons/png/atomic-icon-on-light.png": {
-      "sha256": "1d0e0945f0f0c61cca93acdc3b26fda01f56ffee5731d669a353de23571ba2e6",
-      "operation": "unchanged copy"
-    },
-    "new-atomic-icons/svg/atomic-icon-on-dark.svg": {
-      "sha256": "16175f3fffa22aab17e66248dae4ab7ec7b6f6e5f49c1c9eeb6987edd10521cd",
-      "operation": "visual primitives retained; metadata omitted"
-    },
-    "new-atomic-icons/png/atomic-icon-on-dark.png": {
-      "sha256": "fd6ed4161ff8785c3d081b999084a4d53c924accacf87e194ef2d9573ab7f3da",
-      "operation": "unchanged copy"
-    },
-    "new-atomic-icons/svg/atomic-icon-mono-ink.svg": {
-      "sha256": "bf968278e75c02b09672d3759b0beb719c325a44b383613faf7f49532d97aa1d",
-      "operation": "visual primitives retained; metadata omitted"
-    },
-    "new-atomic-icons/png/atomic-icon-mono-ink.png": {
-      "sha256": "8e5da4e2faa14bf5e5f8a7bec9854a79a83a3fc7914183a3f9b7c3daf74499f0",
-      "operation": "unchanged copy"
-    },
-    "new-atomic-icons/svg/atomic-icon-mono-white.svg": {
-      "sha256": "3375798d86cc09d82d03fda9a9f893e44f884ee0339f3782a26af04b2a4c82f2",
-      "operation": "visual primitives retained; metadata omitted"
-    },
-    "new-atomic-icons/png/atomic-icon-mono-white.png": {
-      "sha256": "ab5788f6cd6600163e8de5dc52e10f108e83c2a150705824bd16690b9ce47c32",
-      "operation": "unchanged copy"
-    },
-    "new-atomic-icons/gif/atomic-spin-on-light.gif": {
-      "sha256": "f69699310495b8e5cba138ea57b978f927f60b464deb5ab4f99e51bb1d475b28",
-      "operation": "unchanged supplied copy; bundled Flutter splash; not native splash"
-    },
-    "new-atomic-icons/gif/atomic-spin-on-dark.gif": {
-      "sha256": "37be0cbe56f1d787a4c72ee8fbe9c203116a76be70a10b051569f1b732f91cfe",
-      "operation": "unchanged supplied copy; bundled Flutter splash; not native splash"
     }
   },
   "android": {
     "adaptiveCanvasDp": 108,
     "adaptiveSafeDiameterDp": 66,
-    "launcher": {
-      "variant": "white-purple",
-      "background": "#FFFFFF",
-      "artworkColor": "#4B238C",
-      "orbitStrokeWidth": 24,
-      "sourceOrbitStrokeWidth": 11,
-      "artworkScaleRelativeToPrevious": 0.6666666666666666,
-      "adaptiveArtworkRadiusDp": 22.0,
-      "rasterArtworkRadiusRatio": 0.28
-    },
-    "measuredImportantArtworkMaxRadiusDp": 22.001,
+    "adaptiveArtworkRadiusDp": 30.0,
     "nativeSplashCanvasDp": 288,
     "nativeSplashSafeDiameterDp": 192,
-    "nativeSplashArtworkDiameterDp": 176,
-    "legacyPixels": [
-      48,
-      72,
-      96,
-      144,
-      192
-    ],
-    "play": {
-      "pixels": 512,
-      "mode": "RGBA",
-      "maxBytes": 1048576
-    },
-    "notification": "prepared simplified white-alpha resource; app currently has no native notification channel",
-    "animation": "Native splash static vector. Supplied transparent GIFs animate the Flutter splash with exact first-frame reduced-motion fallbacks; no added startup hold."
+    "nativeSplashArtworkRadiusDp": 80.0,
+    "launcherModes": [
+      "light",
+      "dark"
+    ]
   },
-  "unverifiedPlatforms": [
-    "ios",
-    "macos",
-    "windows",
-    "linux",
-    "web"
-  ],
   "files": [
     {
       "path": "new-atomic-icons/android/adaptive-background.svg",
       "bytes": 136,
-      "sha256": "e70cc42e59b6265fd74540a46a5f0d09ac3ebb9f213bce2eb5d2a32ef93e1021"
+      "sha256": "776ec99933813df0b9ef17ab752ab715cf6cae89755776478973de4b83234b81"
     },
     {
       "path": "new-atomic-icons/android/adaptive-foreground.png",
-      "bytes": 27517,
-      "sha256": "d16f419f2f2ccea5a667944cd8b17840ff008d2c5af406311fd35f5237846fca",
+      "bytes": 47898,
+      "sha256": "1e76b1663a283cf1f9a98f1c6bc8ce83afabe9213d7257d97fa1b245977465c0",
       "width": 432,
       "height": 432,
       "mode": "RGBA",
@@ -125,8 +66,8 @@
     },
     {
       "path": "new-atomic-icons/android/adaptive-monochrome.png",
-      "bytes": 12567,
-      "sha256": "248965d38346dd2c363b05ee42eb76f1829ce943edc54c669f43af7599e2d187",
+      "bytes": 17235,
+      "sha256": "3e174b2ed17c62bf62e190d4559eb223d04c1dd4a838480ade01f93f37d9dfa8",
       "width": 432,
       "height": 432,
       "mode": "RGBA",
@@ -137,9 +78,118 @@
       ]
     },
     {
+      "path": "new-atomic-icons/android/dark/adaptive-background.svg",
+      "bytes": 136,
+      "sha256": "b807d45d8e4ee5c63149d1ece54c92c5d12488dad297bbcc102b1a7a947b873a"
+    },
+    {
+      "path": "new-atomic-icons/android/dark/adaptive-foreground.png",
+      "bytes": 46669,
+      "sha256": "cc66f74ca0cf2164f972bde22cfd8452412b761f5b638234703af6182f7be116",
+      "width": 432,
+      "height": 432,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/google-play-512.png",
+      "bytes": 55361,
+      "sha256": "c6f4568f53ebc580ee55e262ada9d85d96d665782d7e4756a04517cf04d846dd",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        255,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/launcher-source-1024.png",
+      "bytes": 114984,
+      "sha256": "7d9894d11be38b03cac948fa25b840f5614a5014d104aa86a58b552c536f55f7",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        255,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/legacy/launcher-144.png",
+      "bytes": 14784,
+      "sha256": "33e97e69bf87375daaefd6ee554fc22ef5458469dda78ed7e29ce3a4666cb711",
+      "width": 144,
+      "height": 144,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/legacy/launcher-192.png",
+      "bytes": 21211,
+      "sha256": "f29fead4bfc43bb032c0048c2b149d8f36217427a31922b3650ffec3ce1cf297",
+      "width": 192,
+      "height": 192,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/legacy/launcher-48.png",
+      "bytes": 3358,
+      "sha256": "f5b903afd4816c96ae4eb07cc51bd6dd954e2cc314a93ce9933115e707acde09",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/legacy/launcher-72.png",
+      "bytes": 5803,
+      "sha256": "1a5600be9d3364b92f570c43b8a55fd6a224aa0c75ba347124dc4aa571037b28",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/android/dark/legacy/launcher-96.png",
+      "bytes": 8705,
+      "sha256": "1379be83b6c88854cce8fa67e6b197af6a3fd9855feb8112c1663e40d01c19bc",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
       "path": "new-atomic-icons/android/google-play-512.png",
-      "bytes": 42728,
-      "sha256": "b12a8d7c9bac6f5259f0217811fd7e4ade649e4843f3176245d8a38e24708375",
+      "bytes": 59936,
+      "sha256": "9f4bbbe835b49919e396e27aa6fe9dac79a41e8419f0cbd80e5d26931405c422",
       "width": 512,
       "height": 512,
       "mode": "RGBA",
@@ -151,8 +201,8 @@
     },
     {
       "path": "new-atomic-icons/android/launcher-source-1024.png",
-      "bytes": 89634,
-      "sha256": "565fd413db7c8119c932824595d19bfcfbbaf0bceec24ad451187e914b7171dc",
+      "bytes": 125308,
+      "sha256": "f91e35130c55c188ce95afe8a04d577233d071f968288537388e8e98019ade7e",
       "width": 1024,
       "height": 1024,
       "mode": "RGBA",
@@ -164,78 +214,83 @@
     },
     {
       "path": "new-atomic-icons/android/legacy/launcher-144.png",
-      "bytes": 8623,
-      "sha256": "051f66206b56931d5c22dae8e954aac3248853ebc68c6bd8893b6a4aceb1b68e",
+      "bytes": 16019,
+      "sha256": "d158dbefe63cddfb7326f016beb83c23d71c8bccd16f025f50b5333e406bb409",
       "width": 144,
       "height": 144,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
-        255,
+        0,
         255
       ]
     },
     {
       "path": "new-atomic-icons/android/legacy/launcher-192.png",
-      "bytes": 13970,
-      "sha256": "f60348897cd19a6792bdc4b79f47510df7ff3772798adee21152eb941e5e9568",
+      "bytes": 23010,
+      "sha256": "a744af6108c6c1cff4a7497b4d1f419de5b593afaff8673a1a993f5424dbe194",
       "width": 192,
       "height": 192,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
-        255,
+        0,
         255
       ]
     },
     {
       "path": "new-atomic-icons/android/legacy/launcher-48.png",
-      "bytes": 1895,
-      "sha256": "15c6a0bbdd1f7fd6584728c12c0906eb90832f302520c7fe76fdeccbb71cb25e",
+      "bytes": 3535,
+      "sha256": "0284d561a38ee301653aa2e6c09a16c4a088a143566693b8acf47891eed5a7fe",
       "width": 48,
       "height": 48,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
-        255,
+        0,
         255
       ]
     },
     {
       "path": "new-atomic-icons/android/legacy/launcher-72.png",
-      "bytes": 3246,
-      "sha256": "c0d956a77aa5e9cb1c7b2db0d62203118a7b4680abc9090bf3a7eb2a64c6a3b3",
+      "bytes": 6052,
+      "sha256": "2c157c50459cf503dc30136d6b87cb8929fb039d0ea2b856446612d41b402815",
       "width": 72,
       "height": 72,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
-        255,
+        0,
         255
       ]
     },
     {
       "path": "new-atomic-icons/android/legacy/launcher-96.png",
-      "bytes": 4814,
-      "sha256": "f74dcacca2c8d4c8cf91a802f249051ba4901f6cf17276c95743c02c045f98d5",
+      "bytes": 9451,
+      "sha256": "103f19fd46de179584f1457c4f3d7c73b9f8950a78e50f2a56488a1c087892e9",
       "width": 96,
       "height": 96,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
-        255,
+        0,
         255
       ]
     },
     {
+      "path": "new-atomic-icons/android/native/drawable/atomic_launcher_dark_foreground.xml",
+      "bytes": 1863,
+      "sha256": "fea3f5eb2ac19f7c0b8b914ed182af84f17e6c53ab8705a59634c6d5b89ec4e6"
+    },
+    {
       "path": "new-atomic-icons/android/native/drawable/atomic_launcher_foreground.xml",
-      "bytes": 1519,
-      "sha256": "95de78caf2b91eda85a31df71410d061cc5882b46cb30a4d82292ef88aa5df88"
+      "bytes": 1863,
+      "sha256": "932daa255d46dff2246774c6a9f586ab2381703d010488098fb31763dc8b82d2"
     },
     {
       "path": "new-atomic-icons/android/native/drawable/atomic_launcher_monochrome.xml",
-      "bytes": 1482,
-      "sha256": "7fd400daa4e3408ec3071669b5dd17e32a9cfbbcc86afac6bd29188796497e04"
+      "bytes": 1498,
+      "sha256": "91d9dee2469e2079231049299017e7032e936015539c6a767401dc8dd9d8a6b3"
     },
     {
       "path": "new-atomic-icons/android/native/drawable/atomic_notification.xml",
@@ -244,8 +299,8 @@
     },
     {
       "path": "new-atomic-icons/android/native/drawable/atomic_splash_logo.xml",
-      "bytes": 1521,
-      "sha256": "d0c8747b3c64d1f108a0b1e7df861a3d07b36dc2690d34eae86dacb8db998a52"
+      "bytes": 1699,
+      "sha256": "33079efff8bed2198522fe985e70c3d716fc555bddaf85edcfd94f15ae9cb312"
     },
     {
       "path": "new-atomic-icons/android/native/drawable/launch_background.xml",
@@ -254,8 +309,8 @@
     },
     {
       "path": "new-atomic-icons/android/native/drawable-night/atomic_splash_logo.xml",
-      "bytes": 1521,
-      "sha256": "864362157dc2d8d671db7f91413a931cc96537d03ae39bc210204fadf79e2e75"
+      "bytes": 9434,
+      "sha256": "582f76d07aef9c126aa393436c378e746a3810124a0017e11a765a452760e817"
     },
     {
       "path": "new-atomic-icons/android/native/drawable-v21/launch_background.xml",
@@ -273,19 +328,24 @@
       "sha256": "6261f48188d1eb7b8d5a9d11331a51728385879e0e7b483bc01cf979941d99f9"
     },
     {
+      "path": "new-atomic-icons/android/native/mipmap-anydpi-v26/launcher_icon_dark.xml",
+      "bytes": 356,
+      "sha256": "7f71aa664512a2d7c84c5f62609d4e67a7d6bbc9943ed742392e6fd3557592b0"
+    },
+    {
       "path": "new-atomic-icons/android/native/values/atomic_brand_colors.xml",
       "bytes": 117,
-      "sha256": "23fc06242287f0e6b6037f60e09ac058f70e0f138f03cb359849e63e50760188"
+      "sha256": "2be387d2064828d08b07022cc45f2d44d43fab4f1e570f53cac18fbbdb52c108"
     },
     {
       "path": "new-atomic-icons/android/native/values/ic_launcher_background.xml",
-      "bytes": 115,
-      "sha256": "ae5dae7dd497dea65d7b7a9dad5a4e7d4a30ea34abb2b0fe043e98b4d2fc8153"
+      "bytes": 183,
+      "sha256": "3f8b1a7c44fa8a6a52a748f2c449da3d592915f643ab3d0b457e56322096eead"
     },
     {
       "path": "new-atomic-icons/android/native/values-night/atomic_brand_colors.xml",
       "bytes": 117,
-      "sha256": "d948037d4498e41bc8e2781d03fd90553a0d8637c90d53e67bc441573f6c956d"
+      "sha256": "aaf161dc41056f4e8cc6a7856e6300a24411d6ab7f12704cb3a50df83412155b"
     },
     {
       "path": "new-atomic-icons/android/native/values-night-v31/styles.xml",
@@ -363,29 +423,11 @@
       ]
     },
     {
-      "path": "new-atomic-icons/gif/atomic-spin-on-dark.gif",
-      "bytes": 1153531,
-      "sha256": "37be0cbe56f1d787a4c72ee8fbe9c203116a76be70a10b051569f1b732f91cfe",
-      "width": 480,
-      "height": 480,
-      "mode": "P",
-      "frames": 100
-    },
-    {
-      "path": "new-atomic-icons/gif/atomic-spin-on-light.gif",
-      "bytes": 767386,
-      "sha256": "f69699310495b8e5cba138ea57b978f927f60b464deb5ab4f99e51bb1d475b28",
-      "width": 480,
-      "height": 480,
-      "mode": "P",
-      "frames": 100
-    },
-    {
-      "path": "new-atomic-icons/png/atomic-icon-mono-ink.png",
-      "bytes": 92458,
-      "sha256": "8e5da4e2faa14bf5e5f8a7bec9854a79a83a3fc7914183a3f9b7c3daf74499f0",
-      "width": 1024,
-      "height": 1024,
+      "path": "new-atomic-icons/png/2.0x/app-icon-dark.png",
+      "bytes": 8705,
+      "sha256": "1379be83b6c88854cce8fa67e6b197af6a3fd9855feb8112c1663e40d01c19bc",
+      "width": 96,
+      "height": 96,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
@@ -394,11 +436,167 @@
       ]
     },
     {
-      "path": "new-atomic-icons/png/atomic-icon-mono-white.png",
-      "bytes": 89779,
-      "sha256": "ab5788f6cd6600163e8de5dc52e10f108e83c2a150705824bd16690b9ce47c32",
-      "width": 1024,
-      "height": 1024,
+      "path": "new-atomic-icons/png/2.0x/app-icon-light.png",
+      "bytes": 9451,
+      "sha256": "103f19fd46de179584f1457c4f3d7c73b9f8950a78e50f2a56488a1c087892e9",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/2.0x/atomic-icon-on-dark.png",
+      "bytes": 31183,
+      "sha256": "ac4a69af8c7e90b8aa125d3db900433213918809091173d0ffdbaf120f7c0216",
+      "width": 240,
+      "height": 240,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/2.0x/atomic-icon-on-light.png",
+      "bytes": 30175,
+      "sha256": "e3ef61885192134a5437c7780bef63461d9e2a5ec52cc7ae1ca82011f7e09f70",
+      "width": 240,
+      "height": 240,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/3.0x/app-icon-dark.png",
+      "bytes": 14784,
+      "sha256": "33e97e69bf87375daaefd6ee554fc22ef5458469dda78ed7e29ce3a4666cb711",
+      "width": 144,
+      "height": 144,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/3.0x/app-icon-light.png",
+      "bytes": 16019,
+      "sha256": "d158dbefe63cddfb7326f016beb83c23d71c8bccd16f025f50b5333e406bb409",
+      "width": 144,
+      "height": 144,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/3.0x/atomic-icon-on-dark.png",
+      "bytes": 48307,
+      "sha256": "8735e8d67d0b8c7a3c2554fce7a842e6cfdb5a0e1ff62c00022b62a6d190b532",
+      "width": 360,
+      "height": 360,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/3.0x/atomic-icon-on-light.png",
+      "bytes": 48067,
+      "sha256": "7223316ede29e9a1c238418a543d632412a397654e5645f0755e88d3e43846fb",
+      "width": 360,
+      "height": 360,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/4.0x/app-icon-dark.png",
+      "bytes": 21211,
+      "sha256": "f29fead4bfc43bb032c0048c2b149d8f36217427a31922b3650ffec3ce1cf297",
+      "width": 192,
+      "height": 192,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/4.0x/app-icon-light.png",
+      "bytes": 23010,
+      "sha256": "a744af6108c6c1cff4a7497b4d1f419de5b593afaff8673a1a993f5424dbe194",
+      "width": 192,
+      "height": 192,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/4.0x/atomic-icon-on-dark.png",
+      "bytes": 64845,
+      "sha256": "5f0af0c986310af88c1b74a4a960431238ae5811abf98e4ace18ed5d3cbb8d65",
+      "width": 480,
+      "height": 480,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/4.0x/atomic-icon-on-light.png",
+      "bytes": 64374,
+      "sha256": "db9ee7666b3072b8a1f91d8b894b9c9623ac9f1e85722aea14829887d6ea6e80",
+      "width": 480,
+      "height": 480,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/app-icon-dark.png",
+      "bytes": 3358,
+      "sha256": "f5b903afd4816c96ae4eb07cc51bd6dd954e2cc314a93ce9933115e707acde09",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA",
+      "frames": 1,
+      "alphaRange": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "new-atomic-icons/png/app-icon-light.png",
+      "bytes": 3535,
+      "sha256": "0284d561a38ee301653aa2e6c09a16c4a088a143566693b8acf47891eed5a7fe",
+      "width": 48,
+      "height": 48,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
@@ -408,10 +606,10 @@
     },
     {
       "path": "new-atomic-icons/png/atomic-icon-on-dark.png",
-      "bytes": 95244,
-      "sha256": "fd6ed4161ff8785c3d081b999084a4d53c924accacf87e194ef2d9573ab7f3da",
-      "width": 1024,
-      "height": 1024,
+      "bytes": 12989,
+      "sha256": "3786592f03a3230b3254cb65f43d3e802b3917ee98cee637f65ba404900ed91d",
+      "width": 120,
+      "height": 120,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
@@ -421,10 +619,10 @@
     },
     {
       "path": "new-atomic-icons/png/atomic-icon-on-light.png",
-      "bytes": 96088,
-      "sha256": "1d0e0945f0f0c61cca93acdc3b26fda01f56ffee5731d669a353de23571ba2e6",
-      "width": 1024,
-      "height": 1024,
+      "bytes": 12981,
+      "sha256": "32a6980b6ab6d9675b570002b69222db5899017afc46ddb39b7566edc1c590a2",
+      "width": 120,
+      "height": 120,
       "mode": "RGBA",
       "frames": 1,
       "alphaRange": [
@@ -460,10 +658,10 @@
     },
     {
       "path": "new-atomic-icons/previews/android-masks-safe-zones.png",
-      "bytes": 141036,
-      "sha256": "c128353b1f2cccaedae0a95f0af40c88791dc4c30c4e518d9df6a9f3803d9b97",
-      "width": 1200,
-      "height": 660,
+      "bytes": 172624,
+      "sha256": "f6dabb79a6d7f38d3a1e650d4aae75fb3c42f91628d8da38cb1604230178650c",
+      "width": 1460,
+      "height": 680,
       "mode": "RGB",
       "frames": 1,
       "alphaRange": [
@@ -472,9 +670,29 @@
       ]
     },
     {
+      "path": "new-atomic-icons/source/atomic-icon-dark.svg",
+      "bytes": 1239,
+      "sha256": "84f73adb7844df62b7043f7433b8b5c35a3777452fad575ede3de8e1ae8acb68"
+    },
+    {
+      "path": "new-atomic-icons/source/atomic-Icon-light.svg",
+      "bytes": 1208,
+      "sha256": "6ce608ec3f28eb6ff88504fbc25773324405104f64ba37097594ec771fd2ba1a"
+    },
+    {
+      "path": "new-atomic-icons/source/Atomic-Icon-Transparent Dark-Mode.svg",
+      "bytes": 1256,
+      "sha256": "f9268603f54e8fc07fd4847463c2b694ae2215c5ecebd952b27d0ade626f2d9b"
+    },
+    {
+      "path": "new-atomic-icons/source/Atomic-Icon-Transparent Light-Mode.svg",
+      "bytes": 939,
+      "sha256": "68e9832b56be3883139709a7b2c5412090eb55cb340877daa3907e1a8ec61e0b"
+    },
+    {
       "path": "new-atomic-icons/splash/atomic-splash-on-dark.png",
-      "bytes": 59742,
-      "sha256": "dea952e6b96ad87fdfbdb40819dd46808f9f6324cd431db4156f70e63877a9db",
+      "bytes": 49990,
+      "sha256": "9caa5e7759033c156d95d69e108fdaa13b76e929df3bbd50a7c5cf7400d0d3d1",
       "width": 576,
       "height": 576,
       "mode": "RGBA",
@@ -486,8 +704,8 @@
     },
     {
       "path": "new-atomic-icons/splash/atomic-splash-on-light.png",
-      "bytes": 56789,
-      "sha256": "84f640d8f2695e9649230c3314d8fa1b67233934f0cf951b0fbfc5846ee8e702",
+      "bytes": 50209,
+      "sha256": "47a0ff8f36909dcdb0c637ee0d002a9c8ce047f12d1189ed582fea2816217370",
       "width": 576,
       "height": 576,
       "mode": "RGBA",
@@ -498,24 +716,24 @@
       ]
     },
     {
-      "path": "new-atomic-icons/svg/atomic-icon-mono-ink.svg",
-      "bytes": 716,
-      "sha256": "8bb7d9e85b5569bd658797e851c5662dec7e95f3c51e9fada2da846a0da29663"
+      "path": "new-atomic-icons/svg/atomic-icon-dark.svg",
+      "bytes": 1239,
+      "sha256": "84f73adb7844df62b7043f7433b8b5c35a3777452fad575ede3de8e1ae8acb68"
     },
     {
-      "path": "new-atomic-icons/svg/atomic-icon-mono-white.svg",
-      "bytes": 716,
-      "sha256": "36697b0768b5f86adee7ccd54825354e8ccc677342bc0578fbcfd94f0f9791fb"
+      "path": "new-atomic-icons/svg/atomic-icon-light.svg",
+      "bytes": 1208,
+      "sha256": "6ce608ec3f28eb6ff88504fbc25773324405104f64ba37097594ec771fd2ba1a"
     },
     {
       "path": "new-atomic-icons/svg/atomic-icon-on-dark.svg",
-      "bytes": 646,
-      "sha256": "50f5299482038ddf23dd0fc1b0f851423b87b35595813846366bfb7686724fca"
+      "bytes": 1256,
+      "sha256": "f9268603f54e8fc07fd4847463c2b694ae2215c5ecebd952b27d0ade626f2d9b"
     },
     {
       "path": "new-atomic-icons/svg/atomic-icon-on-light.svg",
-      "bytes": 646,
-      "sha256": "af610305edf162d77232b8c09d98fa2796528ceef7a541b6a95e2b6f31616e10"
+      "bytes": 939,
+      "sha256": "68e9832b56be3883139709a7b2c5412090eb55cb340877daa3907e1a8ec61e0b"
     }
   ]
 }

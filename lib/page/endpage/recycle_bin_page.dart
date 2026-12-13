@@ -591,6 +591,7 @@ class _RecycleBinViewState extends State<_RecycleBinView> {
           AtomicSpace.x8 + MediaQuery.paddingOf(context).bottom),
       children: [
         const Entrance(index: 0, child: PageTitle(RecycleBinPage.title)),
+        const SizedBox(height: AtomicSpace.x2),
         Entrance(
           index: 1,
           child: Text(
@@ -787,7 +788,8 @@ class _EmptyBinConfirmationState extends State<_EmptyBinConfirmation> {
                 Expanded(
                   child: Text(
                     line,
-                    style: AtomicType.bodyMedium.copyWith(color: c.textSecondary),
+                    style:
+                        AtomicType.bodyMedium.copyWith(color: c.textSecondary),
                   ),
                 ),
               ],

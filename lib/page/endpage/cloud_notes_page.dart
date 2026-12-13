@@ -236,7 +236,7 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
                         children: [
                           const Entrance(
                               index: 0, child: PageTitle(CloudNotesPage.title)),
-                          const SizedBox(height: AtomicSpace.x2),
+                          const SizedBox(height: AtomicSpace.x4),
                           Entrance(
                             index: 1,
                             child: _Hero(state: state, busy: busy),

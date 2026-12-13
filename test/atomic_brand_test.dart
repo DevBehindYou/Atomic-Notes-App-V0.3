@@ -61,6 +61,20 @@ void main() {
       expect(asset.assetName,
           dark ? AtomicBrandAssets.darkLogo : AtomicBrandAssets.lightLogo);
     }
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        theme: ThemeData(brightness: brightness),
+        home: const AtomicBrandMark(size: 44),
+      ));
+      final image = tester.widget<Image>(find.byType(Image));
+      final asset = (image.image as ResizeImage).imageProvider as AssetImage;
+      expect(
+          asset.assetName,
+          brightness == Brightness.dark
+              ? AtomicBrandAssets.darkLogo
+              : AtomicBrandAssets.lightLogo);
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -17,6 +17,7 @@ import 'package:atomic_notes/theme/atomic_tokens.dart';
 import 'package:atomic_notes/theme/atomic_type.dart';
 import 'package:atomic_notes/ui/motion/ambient.dart';
 import 'package:atomic_notes/utility/intropages/energy_intro_screen.dart';
+import 'package:atomic_notes/utility/intropages/hyper_intro_painters.dart';
 import 'package:atomic_notes/utility/intropages/intro_art.dart';
 import 'package:atomic_notes/utility/intropages/onboarding_screen.dart';
 import 'package:flutter/material.dart';
@@ -328,23 +329,74 @@ void main() {
     }
   }
 
-  testWidgets('energy: animated art under motion, still marks when reduced',
+  testWidgets(
+      'energy: animated hyper-frame vector under motion, still under reduced',
       (tester) async {
     _view(tester, const Size(400, 860));
-    bool gif() => find
-        .byWidgetPredicate((w) =>
-            w is Image &&
-            w.image is AssetImage &&
-            (w.image as AssetImage).assetName.endsWith('atom-formation.gif'))
-        .evaluate()
-        .isNotEmpty;
+    EnergyIntroHyperPainter? currentPainter() {
+      for (final widget in tester.widgetList<CustomPaint>(
+        find.descendant(
+            of: find.byType(EnergyIntroArt),
+            matching: find.byType(CustomPaint)),
+      )) {
+        final p = widget.painter;
+        if (p is EnergyIntroHyperPainter) return p;
+      }
+      return null;
+    }
+
     await _pump(tester, 'energy');
-    expect(gif(), isTrue);
+    await tester.pump(const Duration(milliseconds: 500));
+    final activePainter = currentPainter();
+    expect(activePainter, isNotNull);
+    expect(activePainter!.reduced, isFalse);
+    expect(activePainter.t, greaterThan(0));
+    expect(AmbientBudget.active, 1);
+
     await tester.pumpWidget(const SizedBox.shrink());
     AmbientBudget.reset();
     await _pump(tester, 'energy', reduceMotion: true);
-    expect(gif(), isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
+    final reducedPainter = currentPainter();
+    expect(reducedPainter, isNotNull);
+    expect(reducedPainter!.reduced, isTrue);
+    expect(reducedPainter.t, 0);
+    expect(AmbientBudget.active, 0);
     expect(find.bySemanticsLabel('An atom forming'), findsOneWidget);
+  });
+
+  testWidgets(
+      'onboarding: uses single ambient slot and pauses cleanly under reduced',
+      (tester) async {
+    _view(tester, const Size(400, 860));
+    AppIntroHyperPainter? currentPainter() {
+      for (final widget in tester.widgetList<CustomPaint>(
+        find.descendant(
+            of: find.byType(IntroArt), matching: find.byType(CustomPaint)),
+      )) {
+        final p = widget.painter;
+        if (p is AppIntroHyperPainter) return p;
+      }
+      return null;
+    }
+
+    await _pump(tester, 'onboarding');
+    await tester.pump(const Duration(milliseconds: 500));
+    final active = currentPainter();
+    expect(active, isNotNull);
+    expect(active!.reduced, isFalse);
+    expect(active.t, greaterThan(0));
+    expect(AmbientBudget.active, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    AmbientBudget.reset();
+    await _pump(tester, 'onboarding', reduceMotion: true);
+    await tester.pump(const Duration(milliseconds: 500));
+    final rest = currentPainter();
+    expect(rest, isNotNull);
+    expect(rest!.reduced, isTrue);
+    expect(rest.t, 0);
+    expect(AmbientBudget.active, 0);
   });
 
   testWidgets('energy: the cap comes from the wallet', (tester) async {

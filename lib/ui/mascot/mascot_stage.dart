@@ -32,7 +32,7 @@ class MascotStage extends StatelessWidget {
         color: context.colors.mascotStage,
         shape: BoxShape.circle,
       ),
-      child: Center(child: child),
+      child: ClipOval(child: Center(child: child)),
     );
   }
 }

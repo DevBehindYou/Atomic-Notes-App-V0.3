@@ -87,17 +87,16 @@ dev_dependencies:
   flutter_lints: ^3.0.1
 
 # Android resources are committed: builds never run an icon generator.
-# The unchanged JPEG is the master artwork; Android packaging uses its supplied
-# editable vector companion. tool/generate_android_branding.py is authoritative
-# for the vector native splash, safe zones and committed resource library.
+# tool/generate_android_branding.py is authoritative for the supplied Atomic SVG
+# launchers (light and dark), native Android splash, adaptive safe zones and
+# multi-resolution runtime/platform icons.
 # This existing generator configuration is an optional raster fallback only.
-# iOS and desktop/web scaffolds are not configured release targets.
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: false
-  image_path: "assets/atomic-icon.jpg"
+  image_path: "assets/new-atomic-icons/android/launcher-source-1024.png"
   image_path_android: "assets/new-atomic-icons/android/launcher-source-1024.png"
-  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_background: "#F6F6F6"
   adaptive_icon_foreground: "assets/new-atomic-icons/android/adaptive-foreground.png"
   adaptive_icon_foreground_inset: 0
   adaptive_icon_monochrome: "assets/new-atomic-icons/android/adaptive-monochrome.png"
@@ -135,11 +134,15 @@ flutter:
     - assets/
     - assets/new-atomic-icons/png/atomic-icon-on-light.png
     - assets/new-atomic-icons/png/atomic-icon-on-dark.png
-    - assets/atomic-splash/atomic-spin-on-light-static.png
-    - assets/atomic-splash/atomic-spin-on-dark-static.png
+    - assets/new-atomic-icons/png/app-icon-light.png
+    - assets/new-atomic-icons/png/app-icon-dark.png
+    - assets/atomic-splash/atomic-icon-light.png
+    - assets/atomic-splash/atomic-icon-dark.png
     - assets/Atomic Icons/atom-formation.gif
     - assets/Atomic Icons/atom-to-coin.gif
     - assets/Atomic Icons/atomic-notes-orbit.gif
+    - assets/Atomic Icons/devbehindyou-worker.gif
+    - assets/new-atomic-icons/png/devbehindyou-worker-static.png
     - assets/Atomic Icons/Icons-With-label/
     - assets/Atomic Icons/Icons-Without-label/
     - assets/Atomic Icons/Icons-Without-label-2.5D/

@@ -86,8 +86,12 @@ AtomicSwitchTrack _track(WidgetTester tester, Finder row) =>
     tester.widget<AtomicSwitchTrack>(
         find.descendant(of: row, matching: find.byType(AtomicSwitchTrack)));
 
-Future<void> _settleSnackBar(WidgetTester tester) =>
-    tester.pumpAndSettle(const Duration(seconds: 4));
+Future<void> _settleSnackBar(WidgetTester tester) async {
+  // Complete the enter animation, fire the display timer, and finish hiding.
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 4));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   late _AuthBox box;

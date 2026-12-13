@@ -61,6 +61,7 @@ class AtomicDialog<T> extends StatelessWidget {
           label: a.label,
           variant: a.variant,
           expand: expand,
+          onCard: true,
           onPressed: () => Navigator.of(context).pop(a.result),
         );
     final header = Column(

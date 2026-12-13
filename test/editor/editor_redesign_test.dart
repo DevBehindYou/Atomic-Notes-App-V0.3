@@ -7,11 +7,41 @@ import 'dart:convert';
 
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/note_document.dart';
+import 'package:atomic_notes/editor/editor_media.dart';
 import 'package:atomic_notes/page/notes_editor_page.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
+import 'package:atomic_notes/ui/buttons/atomic_button.dart';
+import 'package:atomic_notes/ui/buttons/atomic_icon_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
+
+class _FakeSpeech implements EditorSpeechInput {
+  bool started = false;
+  int cancelsAfterStart = 0;
+  void Function(String, bool)? onSpeechResult;
+
+  @override
+  Future<bool> start({
+    required void Function(String, bool) onResult,
+    required void Function(String) onError,
+    required void Function() onStopped,
+  }) async {
+    started = true;
+    onSpeechResult = onResult;
+    return true;
+  }
+
+  @override
+  Future<void> cancel() async {
+    if (started) cancelsAfterStart++;
+  }
+
+  @override
+  Future<void> stop() async {}
+}
 
 Note _full() => Note(
       id: 'redesign',
@@ -137,5 +167,89 @@ void main() {
       final size = tester.getSize(target.first);
       expect(size.shortestSide, greaterThanOrEqualTo(48), reason: tooltip);
     }
+  });
+
+  testWidgets(
+      'save confirmation stacks Save above Discard above Keep editing with edit icon',
+      (tester) async {
+    await _open(
+      tester,
+      Note(id: 'save-order', title: 'Draft', body: 'Initial body'),
+      theme: AtomicTheme.dark,
+    );
+    await tester.enterText(find.byType(TextField).first, 'Changed title');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Back to notes'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(AtomicIcons.edit), findsOneWidget);
+    final saveTop = tester.getTopLeft(find.text('Save')).dy;
+    final discardTop = tester.getTopLeft(find.text('Discard')).dy;
+    final keepTop = tester.getTopLeft(find.text('Keep editing')).dy;
+    expect(saveTop, lessThan(discardTop));
+    expect(discardTop, lessThan(keepTop));
+
+    final discardButton = tester.widget<AtomicButton>(
+      find.ancestor(
+          of: find.text('Discard'), matching: find.byType(AtomicButton)),
+    );
+    expect(discardButton.variant, AtomicButtonVariant.tonal);
+    expect(discardButton.onCard, isTrue);
+  });
+
+  testWidgets('add tag dialog shows tag icon, hash prefix, and quota count',
+      (tester) async {
+    await _open(tester, Note.create(), theme: AtomicTheme.dark);
+    await tester.tap(find.byTooltip('Add tag'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(AtomicIcons.tag), findsOneWidget);
+    expect(find.text('# '), findsOneWidget);
+    expect(find.textContaining('0 of 3 tags used'), findsOneWidget);
+  });
+
+  testWidgets(
+      'dark editor toolbar circles use distinct surface fill over surfaceRaised',
+      (tester) async {
+    await _open(tester, Note.create(), theme: AtomicTheme.dark);
+    const c = AtomicColors.dark;
+    expect(c.surface, isNot(equals(c.surfaceRaised)));
+
+    final formatButton = tester.widget<AtomicIconButton>(
+      find.byWidgetPredicate(
+          (w) => w is AtomicIconButton && w.tooltip == 'Add text line'),
+    );
+    expect(formatButton.inactiveColor, c.surface);
+  });
+
+  testWidgets('starting dictation without focused body does not self-cancel',
+      (tester) async {
+    final speech = _FakeSpeech();
+    final document = NoteDocument.fromNote(Note.create())
+      ..insertImageAfter(
+        0,
+        base64Encode(image.encodeJpg(image.Image(width: 60, height: 40))),
+      );
+    final note = document.toNote(Note.create());
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AtomicTheme.dark,
+      home: NotesEditorPage(note: note, speechInput: speech),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Dictate text'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start dictation'));
+    await tester.pumpAndSettle();
+
+    expect(speech.started, isTrue);
+    expect(speech.cancelsAfterStart, 0);
+    expect(find.byTooltip('Stop dictation'), findsOneWidget);
+    expect(find.text('Listening…'), findsOneWidget);
+
+    speech.onSpeechResult?.call('Hello from dictation', true);
+    await tester.pump();
+    expect(find.text('Hello from dictation'), findsOneWidget);
   });
 }

@@ -1,11 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="100%" height="100%" role="img" aria-label="Rewarded Ad">
-  <rect width="320" height="320" fill="#F4F5F1" />
-  <g transform="translate(160,160)">
-    <rect x="-45" y="-82" width="110" height="184" rx="20" fill="#3A2FF0" />
-    <rect x="-55" y="-92" width="110" height="184" rx="20" fill="#F4F5F1" stroke="#15171B" stroke-width="4.5" />
-    <rect x="-39" y="-69" width="78" height="120" rx="5" fill="#FFFFFF" stroke="#15171B" stroke-width="1.5" opacity="0.6" />
-    <circle cx="8" cy="1" r="32" fill="#1D14A0" />
-    <circle cx="0" cy="-9" r="32" fill="#3A2FF0" />
-    <path d="M -9 -25 L 21 -9 L -9 7 Z" fill="#F4F5F1" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Rewarded Ad">
+<rect x="28" y="18" width="54" height="86" rx="12" fill="#1B1B1B" stroke="#757575" stroke-width="2.5"/>
+  <rect x="35" y="29" width="40" height="58" rx="6" fill="#262626"/>
+  <circle cx="55" cy="58" r="14" fill="#FE6902"/>
+  <path d="M 51 51 L 63 58 L 51 65 Z" fill="#F6F6F6"/>
+  <circle cx="85" cy="28" r="15" fill="#FE6902" stroke="#F6F6F6" stroke-width="2"/>
+  <path d="M 75.5 28 H 83.5 M 79.5 24 V 32 M 89 23.5 V 32.5 M 86.8 25.4 L 89 23.5" stroke="#010101" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>

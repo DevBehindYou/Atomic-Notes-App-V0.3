@@ -24,20 +24,42 @@ class AtomicIcon extends StatelessWidget {
   });
 
   /// Convenience: the Atomic Energy mark.
-  const AtomicIcon.energy({double size = 24, String set = 'Icons-Without-label', Key? key})
+  const AtomicIcon.energy(
+      {double size = 24, String set = 'Icons-Without-label', Key? key})
       : this('atom', size: size, set: set, key: key);
 
   /// Convenience: the Atomic Coin mark.
-  const AtomicIcon.coin({double size = 24, String set = 'Icons-Without-label', Key? key})
+  const AtomicIcon.coin(
+      {double size = 24, String set = 'Icons-Without-label', Key? key})
       : this('atomic-coin', size: size, set: set, key: key);
+
+  static const Set<String> _transparent25dIcons = {
+    'antimatter',
+    'monopole',
+    'strangelet',
+    'tachyon',
+  };
+
+  bool get _isTransparent25d =>
+      set == 'Icons-Without-label-2.5D' && _transparent25dIcons.contains(name);
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(
+    final picture = SvgPicture.asset(
       'assets/Atomic Icons/$set/$name.svg',
       width: size,
       height: size,
       fit: BoxFit.contain,
     );
+    if (_isTransparent25d) return picture;
+    // The non-transparent SVG artboards include an opaque #F4F5F1 backdrop;
+    // clip square plates to a circular badge instead of a sharp cream box.
+    if (set == 'Icons-With-label') {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.16),
+        child: picture,
+      );
+    }
+    return ClipOval(child: picture);
   }
 }

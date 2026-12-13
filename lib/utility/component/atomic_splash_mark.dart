@@ -2,17 +2,12 @@ import 'package:flutter/material.dart';
 import 'atomic_brand.dart';
 
 abstract final class AtomicSplashAssets {
-  static const lightAnimation =
-      'assets/new-atomic-icons/gif/atomic-spin-on-light.gif';
-  static const darkAnimation =
-      'assets/new-atomic-icons/gif/atomic-spin-on-dark.gif';
-  static const lightStill =
-      'assets/atomic-splash/atomic-spin-on-light-static.png';
-  static const darkStill =
-      'assets/atomic-splash/atomic-spin-on-dark-static.png';
+  static const lightStill = 'assets/atomic-splash/atomic-icon-light.png';
+  static const darkStill = 'assets/atomic-splash/atomic-icon-dark.png';
 }
 
-/// Static supplied Atomic artwork. Rendering never controls startup routing.
+/// Static supplied transparent Atomic artwork for Splash. Rendering never
+/// controls startup routing.
 class AtomicSplashMark extends StatelessWidget {
   const AtomicSplashMark({super.key, this.size = 96});
   final double size;
