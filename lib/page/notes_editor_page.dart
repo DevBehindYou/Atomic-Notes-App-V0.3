@@ -998,6 +998,9 @@ class _NotesEditorPageState extends State<NotesEditorPage>
               borderRadius: AtomicRadius.mediumAll,
               child: Stack(children: [
                 Semantics(
+                  // Keep the accessible target on the thumbnail, not the
+                  // full-width padded editor row around a portrait image.
+                  container: true,
                   button: true,
                   label: 'View note image',
                   // One stop named once: the Semantics label above, without the
