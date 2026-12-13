@@ -511,7 +511,7 @@ void main() {
       await _openSearch(tester);
       await tester.enterText(find.byType(TextField), 'rocket');
       await _settle(tester);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byTooltip('Cancel'));
       await _settle(tester);
       expect(bloc.state.query, isEmpty);
       expect(_title, findsOneWidget);
@@ -549,7 +549,9 @@ void main() {
       await _openSearch(tester);
       await tester.enterText(find.byType(TextField), 'rocket');
       await _settle(tester);
-      await tester.tap(find.bySemanticsLabel('Settings and profile'));
+      expect(find.bySemanticsLabel('Settings and profile'), findsNothing);
+      unawaited(Navigator.of(tester.element(find.byType(HomePage)))
+          .pushNamed('/settingspage'));
       await tester.pumpAndSettle();
       expect(routes.pushed.last, '/settingspage');
       await _back(tester);
@@ -628,7 +630,7 @@ void main() {
       await tester.pump();
       expect(bloc.state.query, 'rocket');
       expect(_cardIds(tester), ['b']);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byTooltip('Cancel'));
       await _settle(tester);
       expect(bloc.state.query, isEmpty);
       expect(find.byType(TextField), findsNothing);
@@ -941,7 +943,7 @@ void main() {
       expect(bloc.state.notes, isEmpty);
       expect(tester.widget<AtomicFilterChip>(_chip('All')).count, 5);
       expect(tester.widget<AtomicFilterChip>(_chip('#Work')).count, 2);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byTooltip('Cancel'));
       await _settle(tester);
 
       await _tapChip(tester, _chip('#Zed'));
@@ -1323,7 +1325,7 @@ void main() {
           final field = tester.getRect(find.byType(TextField));
           expect(field.left, greaterThanOrEqualTo(0));
           expect(field.right, lessThanOrEqualTo(320));
-          await tester.tap(find.text('Cancel'));
+          await tester.tap(find.byTooltip('Cancel'));
           await _settle(tester);
           await tester.longPress(find.byType(NoteCard).first);
           await _settle(tester);

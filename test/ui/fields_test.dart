@@ -1,6 +1,8 @@
 // Text, search, code and phrase fields (components spec).
 
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
+import 'package:atomic_notes/ui/buttons/atomic_icon_button.dart';
 import 'package:atomic_notes/ui/fields/atomic_text_field.dart';
 import 'package:atomic_notes/ui/fields/code_field.dart';
 import 'package:atomic_notes/ui/fields/search_field.dart';
@@ -84,8 +86,7 @@ void main() {
           theme: theme,
         );
         final field = tester.widget<TextField>(find.byType(TextField));
-        final editable =
-            tester.widget<EditableText>(find.byType(EditableText));
+        final editable = tester.widget<EditableText>(find.byType(EditableText));
         expect(field.obscureText, isTrue);
         expect(field.maxLines, 1);
         expect(field.autocorrect, isFalse);
@@ -105,8 +106,7 @@ void main() {
           theme: theme,
         );
         final field = tester.widget<TextField>(find.byType(TextField));
-        final editable =
-            tester.widget<EditableText>(find.byType(EditableText));
+        final editable = tester.widget<EditableText>(find.byType(EditableText));
         expect(field.obscureText, isFalse);
         expect(field.autocorrect, isTrue);
         expect(field.enableSuggestions, isTrue);
@@ -141,7 +141,12 @@ void main() {
         await tester.pump();
         expect(controller.text, isEmpty);
         expect(changes, ['#work', '']);
-        await tester.tap(find.text('Cancel'));
+        expect(find.text('Cancel'), findsNothing);
+        final closeButton =
+            tester.widget<AtomicIconButton>(find.byType(AtomicIconButton));
+        expect(closeButton.icon, AtomicIcons.x);
+        expect(closeButton.tooltip, 'Cancel');
+        await tester.tap(find.byTooltip('Cancel'));
         expect(cancels, 1);
         expect(_decoration(tester).fillColor, c.surfaceRaised);
       });

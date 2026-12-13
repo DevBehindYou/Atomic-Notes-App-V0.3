@@ -19,6 +19,7 @@ import 'package:atomic_notes/state/profile/profile_cubit.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
+import 'package:atomic_notes/ui/buttons/atomic_icon_button.dart';
 import 'package:atomic_notes/ui/feedback/progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -502,9 +503,23 @@ void main() {
       expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
     });
 
-    testWidgets('a search survives a visit to Settings', (tester) async {
+    testWidgets(
+        'search hides cloud, notification, and settings actions and survives a note visit',
+        (tester) async {
       await _pump(tester);
       await _openSearch(tester);
+      expect(find.byKey(const ValueKey('home-top-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-top-bar-stacked')), findsNothing);
+      expect(_semantics('Sync now'), findsNothing);
+      expect(_semantics('Notifications'), findsNothing);
+      expect(_semantics('Settings and profile'), findsNothing);
+      expect(find.byTooltip('Search notes'), findsNothing);
+      expect(find.text('Cancel'), findsNothing);
+      final close = tester.widget<AtomicIconButton>(find.ancestor(
+          of: find.byTooltip('Cancel'),
+          matching: find.byType(AtomicIconButton)));
+      expect(close.icon, AtomicIcons.x);
+
       await tester.tap(find.byType(TextField));
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'rocket');
@@ -512,15 +527,41 @@ void main() {
       await tester.pump();
       expect(find.text('Ideas'), findsOneWidget);
       expect(find.text('Trip'), findsNothing);
-      await tester.tap(_semantics('Settings and profile'));
+
+      await tester.tap(find.text('Ideas'));
       await tester.pumpAndSettle();
-      expect(find.text('stub settings'), findsOneWidget);
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      expect(find.byType(NotesEditorPage), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, 'rocket');
       expect(find.text('Ideas'), findsOneWidget);
       expect(find.text('Trip'), findsNothing);
+
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pumpAndSettle();
+      expect(_semantics('Sync now'), findsOneWidget);
+      expect(_semantics('Notifications'), findsOneWidget);
+      expect(_semantics('Settings and profile'), findsOneWidget);
+      expect(find.byTooltip('Search notes'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
+    });
+
+    testWidgets('the Android keyboard leaves search results clear of the FAB',
+        (tester) async {
+      await _pump(tester, size: const Size(393, 894), theme: AtomicTheme.dark);
+      await _openSearch(tester);
+      await tester.enterText(find.byType(TextField), 'rocket');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 328 * 3);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(find.text('Ideas'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-new-note')).hitTestable(),
+          findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-new-note')).hitTestable(),
+          findsOneWidget);
     });
 
     testWidgets('opening the keyboard keeps the header and the search focus',
@@ -837,6 +878,74 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('physical phone search with bundled fonts', () {
+    testWidgets(
+        'phone search keeps single row with circular close icon and hides actions',
+        (tester) async {
+      await tester.runAsync(() async {
+        final fonts = FontLoader('Figtree');
+        for (final weight in ['Light', 'Regular', 'SemiBold']) {
+          fonts.addFont(rootBundle.load('assets/fonts/Figtree-$weight.ttf'));
+        }
+        await fonts.load();
+      });
+      await _pump(tester, size: const Size(393, 894), theme: AtomicTheme.dark);
+      expect(find.byKey(const ValueKey('home-top-bar')), findsOneWidget);
+      await _openSearch(tester);
+      expect(find.byKey(const ValueKey('home-top-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-top-bar-stacked')), findsNothing);
+      expect(_semantics('Sync now'), findsNothing);
+      expect(_semantics('Notifications'), findsNothing);
+      expect(_semantics('Settings and profile'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'rocket');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      expect(find.byTooltip('Cancel'), findsOneWidget);
+      expect(tester.getSize(find.byType(EditableText)).width,
+          greaterThanOrEqualTo(180));
+    });
+
+    testWidgets(
+        'search with the keyboard visible keeps Clear distinct from Cancel in one full-width row',
+        (tester) async {
+      await _pump(tester, size: const Size(393, 894), theme: AtomicTheme.dark);
+      await _openSearch(tester);
+      await tester.enterText(find.byType(TextField), 'rocket');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 328 * 3);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('home-top-bar-stacked')), findsNothing);
+      expect(tester.getSize(find.byType(EditableText)).width,
+          greaterThanOrEqualTo(180));
+      expect(find.byTooltip('Clear search').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Cancel').hitTestable(), findsOneWidget);
+      expect(_semantics('Sync now'), findsNothing);
+      expect(_semantics('Notifications'), findsNothing);
+      expect(_semantics('Settings and profile'), findsNothing);
+      expect(find.byKey(const ValueKey('home-new-note')).hitTestable(),
+          findsNothing);
+
+      // Clear clears the query without closing search; Cancel exits search.
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty);
+      expect(find.byTooltip('Clear search'), findsNothing);
+      expect(find.byTooltip('Cancel').hitTestable(), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
+      expect(_semantics('Sync now').hitTestable(), findsOneWidget);
+      expect(_semantics('Notifications').hitTestable(), findsOneWidget);
+      expect(_semantics('Settings and profile').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
