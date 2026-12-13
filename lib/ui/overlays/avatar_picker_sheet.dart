@@ -108,6 +108,11 @@ class _AvatarTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     const size = AvatarPickerSheet.tile;
+    const rim = 3.0;
+    // All 14 bundled portraits are 306 px square. Request only the pixels
+    // visible inside the rim, reusing the original on high-density screens.
+    final pixels =
+        ((size - 2 * rim) * MediaQuery.devicePixelRatioOf(context)).ceil();
     return AtomicPressable(
       semanticsLabel: 'Avatar $number',
       selected: selected,
@@ -122,7 +127,7 @@ class _AvatarTile extends StatelessWidget {
           children: [
             AnimatedContainer(
               duration: AtomicMotion.fade(context, AtomicMotion.quick),
-              padding: const EdgeInsets.all(3),
+              padding: const EdgeInsets.all(rim),
               decoration: BoxDecoration(
                 color: selected ? c.accent : c.surfaceInset,
                 shape: BoxShape.circle,
@@ -130,6 +135,7 @@ class _AvatarTile extends StatelessWidget {
               child: ClipOval(
                 child: Image.asset(
                   asset,
+                  cacheWidth: pixels < 306 ? pixels : null,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) =>
                       ColoredBox(color: c.surfaceInset),
