@@ -125,19 +125,26 @@ class _MascotViewState extends State<MascotView> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-      animation: _player, builder: (context, _) => _buildPlayer(context));
-  Widget _buildPlayer(BuildContext context) {
-    if (_player.state == MascotPlaybackState.failed) {
-      return SizedBox(
-          width: widget.size < 48 ? 48 : widget.size,
-          height: widget.size < 48 ? 48 : widget.size,
-          child: TextButton(
-              onPressed: _retry,
-              child: Text('${widget.mascot.displayName} unavailable. Retry',
-                  semanticsLabel: widget.onAdvance == null
-                      ? null
-                      : '${widget.mascot.displayName} unavailable. Retry and ${widget.semanticActionLabel}')));
-    }
+      animation: _player,
+      // Only the artwork listens for frame changes inside the normal view.
+      // Refresh the controls on parent, focus and theme updates as usual.
+      child: _buildControls(context),
+      builder: (context, controls) =>
+          _player.state == MascotPlaybackState.failed
+              ? _retryView()
+              : controls!);
+
+  Widget _retryView() => SizedBox(
+      width: widget.size < 48 ? 48 : widget.size,
+      height: widget.size < 48 ? 48 : widget.size,
+      child: TextButton(
+          onPressed: _retry,
+          child: Text('${widget.mascot.displayName} unavailable. Retry',
+              semanticsLabel: widget.onAdvance == null
+                  ? null
+                  : '${widget.mascot.displayName} unavailable. Retry and ${widget.semanticActionLabel}')));
+
+  Widget _buildControls(BuildContext context) {
     final label = '${widget.mascot.displayName}, ${widget.semanticActionLabel}';
     final art = RepaintBoundary(
         child: SizedBox(
