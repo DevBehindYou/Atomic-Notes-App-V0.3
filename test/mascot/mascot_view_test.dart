@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,7 +22,91 @@ class Source implements MascotFrameSource {
   }
 }
 
+class _Frames implements MascotFrameSource, MascotFrameSession {
+  final drawn = <OwnedMascotFrame>[];
+  bool fail = false;
+
+  @override
+  Future<MascotFrameSession> open(MascotClip clip, int pixels) async {
+    if (fail) throw StateError('offline');
+    return this;
+  }
+
+  @override
+  int get frameCount => 3;
+
+  @override
+  Future<OwnedMascotFrame> nextFrame() async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(2, 2);
+    picture.dispose();
+    drawn.add(OwnedMascotFrame(image, const Duration(milliseconds: 50)));
+    return drawn.last;
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
 void main() {
+  testWidgets('clip playback keeps its controls and refreshes on parent edits',
+      (tester) async {
+    final frames = _Frames();
+    final resolver = Resolver();
+    var action = '';
+    Widget view(String label) => MaterialApp(
+            home: Scaffold(
+                body: MascotView(
+          mascot: MascotCatalog.defaultMascot,
+          resolver: resolver,
+          frameSource: frames,
+          semanticActionLabel: label,
+          onAdvance: () => action = label,
+        )));
+
+    await tester.pumpWidget(view('first'));
+    await tester.pump();
+    final focus = find.descendant(
+        of: find.byType(MascotView),
+        matching: find.byType(FocusableActionDetector));
+    final controls = tester.widget(focus);
+    final art = find.byType(RawImage);
+    expect(tester.widget<RawImage>(art).image, same(frames.drawn.single.image));
+    for (var i = 1; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(tester.widget<RawImage>(art).image, same(frames.drawn[i].image));
+      expect(frames.drawn[i - 1].isDisposed, isTrue);
+      expect(tester.widget(focus), same(controls));
+    }
+    await tester.pumpWidget(view('second'));
+    expect(find.bySemanticsLabel(RegExp(', second\$')), findsOneWidget);
+    await tester.tap(art);
+    expect(action, 'second');
+    await tester.pumpWidget(const SizedBox());
+    expect(frames.drawn.every((frame) => frame.isDisposed), isTrue);
+  });
+
+  testWidgets('a successful retry replaces the error with live controls',
+      (tester) async {
+    final frames = _Frames()..fail = true;
+    await tester.pumpWidget(MaterialApp(
+        home: MascotView(
+            mascot: MascotCatalog.defaultMascot,
+            resolver: Resolver(),
+            frameSource: frames)));
+    await tester.pump();
+    frames.fail = false;
+    await tester.tap(find.byType(TextButton));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(TextButton), findsNothing);
+    expect(find.byType(RawImage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('failed artwork retains status activation on retry',
       (tester) async {
     var activations = 0;
