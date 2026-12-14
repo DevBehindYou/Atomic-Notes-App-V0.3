@@ -736,5 +736,54 @@ class ReviewN01Test(unittest.TestCase):
                        '          path: >', '', '            out/app', '            x.apk')
         self.assertEqual(self.outcome(upload), 'violation')
 
+
+class DeviceAcceptanceDispatchTest(unittest.TestCase):
+    """Amended manual-main-only acceptance workflow guard and contract checks."""
+
+    outcome = ReviewR12Test.outcome
+
+    def test_needs_key_accepted_and_invalid_needs_refused(self):
+        good = """name: x
+on: [workflow_dispatch]
+jobs:
+  guard-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  build:
+    needs: guard-tests
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.fork == false &&
+      vars.ATOMIC_ANDROID_PACKAGING == 'enabled'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: flutter build apk --profile
+      - uses: actions/upload-artifact@v6
+        with:
+          path: acceptance-artifact/app-profile.apk
+"""
+        self.assertEqual(self.outcome(good), 'accepted')
+        bad_optin = good.replace("vars.ATOMIC_ANDROID_PACKAGING == 'enabled'", "true")
+        self.assertEqual(self.outcome(bad_optin), 'violation')
+        bad_needs = good.replace('needs: guard-tests', 'needs: bad job id')
+        self.assertEqual(self.outcome(bad_needs), 'refused')
+
+    def test_real_device_acceptance_dispatch_contract(self):
+        workflow_path = ROOT / '.github' / 'workflows' / 'device-acceptance.yml'
+        text = workflow_path.read_text(encoding='utf-8')
+        import check_workflow_packaging as checker
+        self.assertEqual(checker.violations(workflow_path.parent), [])
+        self.assertNotIn('|| github.sha', text)
+        self.assertIn('ref: ${{ inputs.source_ref }}', text)
+        self.assertIn('${{ github.workflow_sha }}', text)
+        self.assertIn('type: choice', text)
+        self.assertIn('required: true', text)
+        self.assertIn('6fc081b7ca0b3e3b0f1e23288d59fcc82a2f04bf', text)
+        self.assertIn('01126a9b0f1bd6b556340d4348ce3cb4dccf4770', text)
+        self.assertIn('needs: guard-tests', text)
+
+
 if __name__ == '__main__':
     unittest.main()
