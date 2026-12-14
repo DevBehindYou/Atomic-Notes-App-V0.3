@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="n3-bg" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#262626"/>
+      <stop offset="100%" stop-color="#010101"/>
+    </radialGradient>
+    <linearGradient id="n3-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F6F6F6"/>
+      <stop offset="100%" stop-color="#E5E5E5"/>
+    </linearGradient>
+    <linearGradient id="n3-fold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FE6902"/>
+      <stop offset="100%" stop-color="#FF1500"/>
+    </linearGradient>
+    <filter id="n3-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#010101" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Obsidian Dark Background -->
+  <rect width="512" height="512" fill="url(#n3-bg)"/>
+
+  <!-- Crisp Off-White Paper Sheet -->
+  <path d="M 184 148 L 300 148 L 352 200 L 352 340 C 352 353, 341 364, 328 364 L 184 364 C 171 364, 160 353, 160 340 L 160 172 C 160 159, 171 148, 184 148 Z"
+        fill="url(#n3-paper)" filter="url(#n3-shadow)"/>
+
+  <!-- Fiery Folded Corner Flap -->
+  <path d="M 300 148 L 300 184 C 300 193, 307 200, 316 200 L 352 200 Z"
+        fill="url(#n3-fold)"/>
+
+  <!-- Dark Ink Atomic Emblem -->
+  <g transform="translate(256, 238)">
+    <ellipse rx="42" ry="16" transform="rotate(40)" fill="none" stroke="#1B1B1B" stroke-width="6"/>
+    <ellipse rx="42" ry="16" transform="rotate(-40)" fill="none" stroke="#1B1B1B" stroke-width="6"/>
+    <circle r="10" fill="#FE6902"/>
+  </g>
+
+  <!-- Minimal Note Lines -->
+  <rect x="196" y="298" width="120" height="9" rx="4.5" fill="#262626" opacity="0.85"/>
+  <rect x="196" y="320" width="76" height="9" rx="4.5" fill="#393737" opacity="0.45"/>
+</svg>

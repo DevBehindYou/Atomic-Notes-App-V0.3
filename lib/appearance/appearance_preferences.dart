@@ -5,7 +5,7 @@ import 'package:hive_ce/hive_ce.dart';
 enum AppearanceMode { system, light, dark }
 
 /// The launcher app icon variant selectable in Settings -> Appearance.
-enum AppIconStyle { light, dark }
+enum AppIconStyle { light, dark, ember, obsidian }
 
 /// Where appearance choices are kept. Absent, unreadable or unknown values read
 /// as [AppearanceMode.system] and [AppIconStyle.light].

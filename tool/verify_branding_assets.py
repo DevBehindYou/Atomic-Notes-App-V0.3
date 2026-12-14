@@ -245,11 +245,43 @@ def android_launcher() -> None:
     app = manifest.find("application")
     assert app is not None and app.get(A + "icon") == "@mipmap/launcher_icon"
     aliases = {alias.get(A + "name"): alias for alias in app.findall("activity-alias")}
-    assert set(aliases) == {".LauncherIconLight", ".LauncherIconDark"}
-    assert aliases[".LauncherIconLight"].get(A + "icon") == "@mipmap/launcher_icon"
-    assert aliases[".LauncherIconLight"].get(A + "enabled") == "true"
-    assert aliases[".LauncherIconDark"].get(A + "icon") == "@mipmap/launcher_icon_dark"
-    assert aliases[".LauncherIconDark"].get(A + "enabled") == "false"
+    expected = {
+        "Light": "launcher_icon",
+        "Dark": "launcher_icon_dark",
+        "Ember": "launcher_icon_ember",
+        "Obsidian": "launcher_icon_obsidian",
+    }
+    assert len(app.findall("activity-alias")) == len(expected)
+    assert set(aliases) == {"${applicationId}.LauncherIcon" + name for name in expected}
+    for name, resource in expected.items():
+        alias = aliases["${applicationId}.LauncherIcon" + name]
+        assert alias.get(A + "icon") == "@mipmap/" + resource
+        assert alias.get(A + "enabled") == ("true" if name == "Light" else "false")
+        assert alias.get(A + "targetActivity") == "com.notes.atomic.MainActivity"
+        assert alias.get(A + "exported") == "true"
+        intent = alias.find("intent-filter")
+        assert intent is not None
+        assert {a.get(A + "name") for a in intent.findall("action")} == {"android.intent.action.MAIN"}
+        assert {c.get(A + "name") for c in intent.findall("category")} == {"android.intent.category.LAUNCHER"}
+
+    for name in ("ember", "obsidian"):
+        resource = "launcher_icon_" + name
+        preview = ASSETS / "launcher-choices" / "preview" / f"app-icon-{name}.png"
+        assert png(preview)[:2] == (192, 192)
+        assert bounded(preview) == bounded(RES / "mipmap-xxxhdpi" / f"{resource}.png")
+        adaptive = ET.fromstring(bounded(RES / "mipmap-anydpi-v26" / f"{resource}.xml"))
+        assert adaptive.tag == "adaptive-icon"
+        assert {child.tag: child.get(A + "drawable") for child in adaptive} == {
+            "background": f"@drawable/{resource}_background",
+            "foreground": f"@drawable/{resource}_foreground",
+        }
+        for layer in ("background", "foreground"):
+            width, height, rgba, srgb = png(RES / "drawable-nodpi" / f"{resource}_{layer}.png")
+            assert (width, height) == (432, 432) and srgb
+            if layer == "foreground":
+                assert rgba[3] == 0 and rgba[4 * (216 * width + 216) + 3] == 255
+            else:
+                assert all(alpha == 255 for alpha in rgba[3::4])
 
 
 def native_splash() -> None:

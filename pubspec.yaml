@@ -136,6 +136,8 @@ flutter:
     - assets/new-atomic-icons/png/atomic-icon-on-dark.png
     - assets/new-atomic-icons/png/app-icon-light.png
     - assets/new-atomic-icons/png/app-icon-dark.png
+    - assets/launcher-choices/preview/app-icon-ember.png
+    - assets/launcher-choices/preview/app-icon-obsidian.png
     - assets/atomic-splash/atomic-icon-light.png
     - assets/atomic-splash/atomic-icon-dark.png
     - assets/Atomic Icons/atom-formation.gif

@@ -5,8 +5,7 @@ import 'package:flutter/services.dart';
 typedef AppIconApplier = Future<bool> Function(AppIconStyle style);
 typedef AppIconReader = Future<AppIconStyle?> Function();
 
-/// Switches the Android launcher icon between [AppIconStyle.light] and
-/// [AppIconStyle.dark] via `<activity-alias>` components in MainActivity.kt.
+/// Selects an Android launcher icon through its activity alias.
 ///
 /// Platforms without an implementation report failure instead of pretending.
 class AppIconService {
@@ -33,8 +32,9 @@ class AppIconService {
   static Future<AppIconStyle?> readCurrent() async {
     try {
       final raw = await channel.invokeMethod<String>('getIcon');
-      if (raw == AppIconStyle.dark.name) return AppIconStyle.dark;
-      if (raw == AppIconStyle.light.name) return AppIconStyle.light;
+      for (final style in AppIconStyle.values) {
+        if (raw == style.name) return style;
+      }
       return null;
     } on MissingPluginException {
       return null;

@@ -29,7 +29,7 @@
               />
         </activity>
         <activity-alias
-            android:name=".LauncherIconLight"
+            android:name="${applicationId}.LauncherIconLight"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/launcher_icon"
@@ -41,10 +41,34 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".LauncherIconDark"
+            android:name="${applicationId}.LauncherIconDark"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/launcher_icon_dark"
+            android:label="${atomicAppLabel}"
+            android:targetActivity="com.notes.atomic.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="${applicationId}.LauncherIconEmber"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_icon_ember"
+            android:label="${atomicAppLabel}"
+            android:targetActivity="com.notes.atomic.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="${applicationId}.LauncherIconObsidian"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_icon_obsidian"
             android:label="${atomicAppLabel}"
             android:targetActivity="com.notes.atomic.MainActivity">
             <intent-filter>

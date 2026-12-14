@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:atomic_notes/api/atomic_notes_api.dart';
+import 'package:atomic_notes/appearance/app_icon_service.dart';
 import 'package:atomic_notes/appearance/appearance_controller.dart';
 import 'package:atomic_notes/appearance/appearance_preferences.dart';
 import 'package:atomic_notes/database/note.dart';
@@ -652,6 +653,31 @@ void main() {
   });
 
   group('app icon preference', () {
+    test(
+        'all four launcher choices round-trip through storage and native names',
+        () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String? nativeIcon;
+      final store = MemoryAppearanceStore();
+      final controller = AppearanceController(store: store);
+      addTearDown(controller.dispose);
+      messenger.setMockMethodCallHandler(AppIconService.channel, (call) async {
+        if (call.method == 'getIcon') return nativeIcon;
+        expect(call.method, 'setIcon');
+        nativeIcon = (call.arguments as Map)['icon'] as String;
+        return null;
+      });
+      addTearDown(() =>
+          messenger.setMockMethodCallHandler(AppIconService.channel, null));
+      for (final choice in AppIconStyle.values) {
+        expect((await controller.setAppIcon(choice)).persisted, isTrue);
+        expect(store.readAppIcon(), choice);
+        expect(HiveAppearanceStore.decodeAppIcon(choice.name), choice);
+        expect(await AppIconService.readCurrent(), choice);
+      }
+    });
+
     test('unknown raw values decode to light icon', () {
       expect(HiveAppearanceStore.decodeAppIcon('dark'), AppIconStyle.dark);
       expect(HiveAppearanceStore.decodeAppIcon('light'), AppIconStyle.light);
