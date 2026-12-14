@@ -327,7 +327,12 @@ def analyze_frame_window(
         return {"status": "INVALID_FRAME_COUNT"}
     if ext_count <= 0:
         return {"status": "MISSING_FRAME_DATA", "frames": ext_count}
-    if ext_count >= FRAME_RING_CAPACITY:
+    dropped = ext_payload.get("dropped_frames", 0)
+    if type(dropped) is not int or dropped < 0:
+        return {"status": "INVALID_OVERFLOW_COUNT"}
+    if dropped or ext_count > FRAME_RING_CAPACITY or (
+        ext_count == FRAME_RING_CAPACITY and "dropped_frames" not in ext_payload
+    ):
         return {"status": "BUFFER_OVERFLOW_RETRY", "frames": ext_count}
 
     seen_ids: set[str] = set()
