@@ -855,9 +855,13 @@ class _AppIconThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final asset = style == AppIconStyle.dark
-        ? AtomicBrandAssets.darkTile
-        : AtomicBrandAssets.lightTile;
+    final asset = switch (style) {
+      AppIconStyle.light => AtomicBrandAssets.lightTile,
+      AppIconStyle.dark => AtomicBrandAssets.darkTile,
+      AppIconStyle.ember => 'assets/launcher-choices/preview/app-icon-ember.png',
+      AppIconStyle.obsidian =>
+        'assets/launcher-choices/preview/app-icon-obsidian.png',
+    };
     final decodePx = (size * MediaQuery.devicePixelRatioOf(context))
         .ceil()
         .clamp(1, 512)
@@ -877,8 +881,7 @@ class _AppIconThumb extends StatelessWidget {
   }
 }
 
-/// The App icon row inside Settings -> Appearance, letting the person switch
-/// the launcher icon between the light and dark Atomic tiles.
+/// The launcher icon choices in Settings > Appearance.
 class _AppIconRow extends StatelessWidget {
   const _AppIconRow({required this.value, required this.onChanged});
 
@@ -888,6 +891,8 @@ class _AppIconRow extends StatelessWidget {
   static const List<(AppIconStyle, String)> _options = [
     (AppIconStyle.light, 'Light icon'),
     (AppIconStyle.dark, 'Dark icon'),
+    (AppIconStyle.ember, 'Ember'),
+    (AppIconStyle.obsidian, 'Obsidian'),
   ];
 
   static const double _thumbSize = 28;
@@ -905,7 +910,7 @@ class _AppIconRow extends StatelessWidget {
       widest = math.max(widest, painter.width);
       painter.dispose();
     }
-    final cardWidth = (width - AtomicSpace.x2) / _options.length;
+    final cardWidth = (width - AtomicSpace.x2) / 2;
     // Horizontal padding (2*x3) + selected border (4) + thumb + gap + check (x1 + 18).
     const horizontalChrome = 2 * AtomicSpace.x3 +
         4 +
@@ -967,12 +972,19 @@ class _AppIconRow extends StatelessWidget {
                     ),
                 ];
                 if (_fitsRow(context, box.maxWidth)) {
-                  return Row(
+                  return Column(
                     key: const ValueKey('settings-app-icon-row'),
                     children: [
-                      Expanded(child: cards[0]),
-                      const SizedBox(width: AtomicSpace.x2),
-                      Expanded(child: cards[1]),
+                      for (var i = 0; i < cards.length; i += 2) ...[
+                        if (i != 0) const SizedBox(height: AtomicSpace.x2),
+                        Row(
+                          children: [
+                            Expanded(child: cards[i]),
+                            const SizedBox(width: AtomicSpace.x2),
+                            Expanded(child: cards[i + 1]),
+                          ],
+                        ),
+                      ],
                     ],
                   );
                 }
@@ -981,9 +993,10 @@ class _AppIconRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    cards[0],
-                    const SizedBox(height: AtomicSpace.x2),
-                    cards[1],
+                    for (var i = 0; i < cards.length; i++) ...[
+                      if (i != 0) const SizedBox(height: AtomicSpace.x2),
+                      cards[i],
+                    ],
                   ],
                 );
               },

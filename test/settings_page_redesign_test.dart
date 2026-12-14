@@ -602,7 +602,7 @@ void main() {
       expect(_key('settings-app-icon-dark'), findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('shows Light icon and Dark icon choices and applies switch',
+    testWidgets('shows four launcher icons and persists both new choices',
         (tester) async {
       final store = MemoryAppearanceStore();
       final applied = <AppIconStyle>[];
@@ -615,18 +615,23 @@ void main() {
       );
       addTearDown(controller.dispose);
       await _pump(tester, scope: controller);
-      await _reveal(tester, _key('settings-app-icon-dark'));
-      expect(_key('settings-app-icon-light'), findsOneWidget);
-      expect(_key('settings-app-icon-dark'), findsOneWidget);
-      await tester.tap(_key('settings-app-icon-dark'));
-      await tester.pumpAndSettle();
-      expect(applied, [AppIconStyle.dark]);
-      expect(controller.appIcon.value, AppIconStyle.dark);
-      expect(store.appIcon, AppIconStyle.dark);
+      for (final style in AppIconStyle.values) {
+        final option = _key('settings-app-icon-${style.name}');
+        await _reveal(tester, option);
+        expect(option, findsOneWidget);
+        if (style != AppIconStyle.light) {
+          await tester.tap(option);
+          await tester.pumpAndSettle();
+          expect(controller.appIcon.value, style);
+          expect(store.appIcon, style);
+        }
+      }
+      expect(applied,
+          [AppIconStyle.dark, AppIconStyle.ember, AppIconStyle.obsidian]);
       expect(find.textContaining("Couldn't change the app icon"), findsNothing);
     });
 
-    testWidgets('places Light icon and Dark icon side by side when wide enough',
+    testWidgets('places launcher choices in two rows when wide enough',
         (tester) async {
       final controller = AppearanceController(
         store: MemoryAppearanceStore(),
@@ -640,6 +645,12 @@ void main() {
       final darkCenter = tester.getCenter(_key('settings-app-icon-dark'));
       expect(lightCenter.dy, darkCenter.dy);
       expect(lightCenter.dx, lessThan(darkCenter.dx));
+      await _reveal(tester, _key('settings-app-icon-ember'));
+      final ember = tester.getCenter(_key('settings-app-icon-ember'));
+      final obsidian = tester.getCenter(_key('settings-app-icon-obsidian'));
+      expect(ember.dx, lightCenter.dx);
+      expect(obsidian.dx, darkCenter.dx);
+      expect(ember.dy, obsidian.dy);
     });
 
     testWidgets('OS icon switch failure leaves state unchanged and says so',

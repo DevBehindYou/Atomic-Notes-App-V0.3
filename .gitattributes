@@ -26,3 +26,5 @@ assets/new-atomic-icons/**/*.xml text eol=lf
 assets/new-atomic-icons/**/*.svg text eol=lf
 assets/new-atomic-icons/manifest.json text eol=lf
 *.gif binary
+
+assets/launcher-choices/source/*.svg text eol=lf
