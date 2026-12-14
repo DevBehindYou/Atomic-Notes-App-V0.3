@@ -68,7 +68,12 @@ jobs:
           retention-days: 1
 
   server-wire:
-    name: Disposable App to Server contract
+    name: ${{ matrix.server == 'e2bf5e700a2155626235551206edaecb5fd11c49' && 'Disposable App to Server contract' || 'App to deployed Server revision contract' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Previous compatibility fixture followed by the deployed candidate.
+        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '49435d21e8faee1634816439a8abb1e39a3907e6']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -84,9 +89,13 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: DevBehindYou/Atomic-Notes-Server-V0.3
-          ref: e2bf5e700a2155626235551206edaecb5fd11c49
+          ref: ${{ matrix.server }}
           path: server-fixture
           persist-credentials: false
+      - name: Verify the Server checkout before running its fixture
+        env:
+          EXPECTED_SERVER: ${{ matrix.server }}
+        run: git -C server-fixture rev-parse HEAD | grep -Fx "$EXPECTED_SERVER"
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -139,7 +148,7 @@ jobs:
         if: always() && steps.secret_scan.outcome != 'skipped'
         uses: actions/upload-artifact@v6
         with:
-          name: sanitized-artifact-scan-server-wire
+          name: sanitized-artifact-scan-server-wire-${{ matrix.server }}
           path: ci-artifact-scan-proof.json
           if-no-files-found: ignore
           retention-days: 7
@@ -148,7 +157,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: sanitized-user-sessions-server-wire-proof
+          name: sanitized-user-sessions-server-wire-proof-${{ matrix.server }}
           path: ci-user-sessions-server-wire-proof.json
           if-no-files-found: warn
           retention-days: 1
@@ -157,7 +166,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: sanitized-server-wire-proof
+          name: sanitized-server-wire-proof-${{ matrix.server }}
           path: ci-wire-proof.json
           if-no-files-found: warn
           retention-days: 1
@@ -166,7 +175,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: sanitized-logout-server-wire-proof
+          name: sanitized-logout-server-wire-proof-${{ matrix.server }}
           path: ci-logout-server-wire-proof.json
           if-no-files-found: warn
           retention-days: 1
@@ -175,7 +184,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: sanitized-logout-recovery-server-wire-proof
+          name: sanitized-logout-recovery-server-wire-proof-${{ matrix.server }}
           path: ci-logout-recovery-server-wire-proof.json
           if-no-files-found: warn
           retention-days: 1
@@ -184,7 +193,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: sanitized-logout-handoff-server-wire-proof
+          name: sanitized-logout-handoff-server-wire-proof-${{ matrix.server }}
           path: ci-logout-handoff-server-wire-proof.json
           if-no-files-found: warn
           retention-days: 1
