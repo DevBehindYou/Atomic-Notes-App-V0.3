@@ -51,6 +51,44 @@ class _Frames implements MascotFrameSource, MascotFrameSession {
 }
 
 void main() {
+  testWidgets('steady playback rebuilds only the image builder',
+      (tester) async {
+    final frames = _Frames();
+    await tester.pumpWidget(MaterialApp(
+        home: MascotView(
+            mascot: MascotCatalog.defaultMascot,
+            resolver: Resolver(),
+            frameSource: frames)));
+    await tester.pump();
+    final mascot = find.byType(MascotView);
+    final backdrop =
+        find.descendant(of: mascot, matching: find.byType(ColoredBox));
+    final initialBackdrop = tester.widget(backdrop);
+    final builders = tester
+        .elementList(
+            find.descendant(of: mascot, matching: find.byType(AnimatedBuilder)))
+        .toSet();
+    final previous = debugOnRebuildDirtyWidget;
+    var rebuilds = 0;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (builders.contains(element)) rebuilds++;
+    };
+    try {
+      for (var i = 1; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump();
+        expect(tester.widget<RawImage>(find.byType(RawImage)).image,
+            same(frames.drawn[i].image));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(rebuilds, 2);
+    expect(tester.widget(backdrop), same(initialBackdrop));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('clip playback keeps its controls and refreshes on parent edits',
       (tester) async {
     final frames = _Frames();
@@ -87,6 +125,26 @@ void main() {
     expect(action, 'second');
     await tester.pumpWidget(const SizedBox());
     expect(frames.drawn.every((frame) => frame.isDisposed), isTrue);
+  });
+
+  testWidgets('a replacement player clears the old failure without a tap',
+      (tester) async {
+    final resolver = Resolver();
+    Widget view(MascotFrameSource source) => MaterialApp(
+        home: MascotView(
+            mascot: MascotCatalog.defaultMascot,
+            resolver: resolver,
+            frameSource: source));
+    await tester.pumpWidget(view(Source()));
+    await tester.pump();
+    expect(find.byType(TextButton), findsOneWidget);
+    final frames = _Frames();
+    await tester.pumpWidget(view(frames));
+    await tester.pump();
+    expect(find.byType(TextButton), findsNothing);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image,
+        same(frames.drawn.single.image));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a successful retry replaces the error with live controls',

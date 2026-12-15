@@ -36,6 +36,7 @@ class _MascotViewState extends State<MascotView> with WidgetsBindingObserver {
   late MascotPlaybackController _player;
   final Set<OwnedMascotFrame> _retired = {};
   bool _resumed = true, _focused = false;
+  bool _failed = false;
   @override
   void initState() {
     super.initState();
@@ -46,12 +47,21 @@ class _MascotViewState extends State<MascotView> with WidgetsBindingObserver {
   }
 
   void _create() {
+    _failed = false;
     _player = MascotPlaybackController(
         mascot: widget.mascot,
         source: widget.frameSource ?? FlutterGifFrameSource(widget.resolver),
         targetPhysicalPixels: widget.size.round().clamp(1, 480),
         clipRest: widget.clipRest,
-        releaseFrame: _release);
+        releaseFrame: _release)
+      ..addListener(_syncFailure);
+  }
+
+  // Only entering or leaving retry mode changes the controls. The player
+  // owns this listener and clears it on replacement or disposal.
+  void _syncFailure() {
+    final failed = _player.state == MascotPlaybackState.failed;
+    if (failed != _failed) setState(() => _failed = failed);
   }
 
   void _release(OwnedMascotFrame frame) {
@@ -124,15 +134,8 @@ class _MascotViewState extends State<MascotView> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-      animation: _player,
-      // Only the artwork listens for frame changes inside the normal view.
-      // Refresh the controls on parent, focus and theme updates as usual.
-      child: _buildControls(context),
-      builder: (context, controls) =>
-          _player.state == MascotPlaybackState.failed
-              ? _retryView()
-              : controls!);
+  Widget build(BuildContext context) =>
+      _failed ? _retryView() : _buildControls(context);
 
   Widget _retryView() => SizedBox(
       width: widget.size < 48 ? 48 : widget.size,
@@ -150,23 +153,16 @@ class _MascotViewState extends State<MascotView> with WidgetsBindingObserver {
         child: SizedBox(
             width: widget.size,
             height: widget.size,
-            child: AnimatedBuilder(
-                animation: _player,
-                builder: (context, _) {
-                  if (_player.state == MascotPlaybackState.failed) {
-                    return Center(
-                        child: TextButton(
-                            onPressed: _retry,
-                            child: const Text('Mascot unavailable. Retry')));
-                  }
-                  return ColoredBox(
-                      color: const Color(0xfff4f4f2),
-                      child: _player.frame == null
+            child: ColoredBox(
+                color: const Color(0xfff4f4f2),
+                child: AnimatedBuilder(
+                    animation: _player,
+                    builder: (context, _) {
+                      final frame = _player.frame;
+                      return frame == null
                           ? const Center(child: Text('Loading mascot'))
-                          : RawImage(
-                              image: _player.frame!.image,
-                              fit: BoxFit.contain));
-                })));
+                          : RawImage(image: frame.image, fit: BoxFit.contain);
+                    }))));
     if (!widget.interactive) {
       return Semantics(
           label: widget.mascot.displayName,
