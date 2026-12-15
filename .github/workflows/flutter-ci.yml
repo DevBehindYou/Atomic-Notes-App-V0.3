@@ -68,12 +68,12 @@ jobs:
           retention-days: 1
 
   server-wire:
-    name: ${{ matrix.server == 'e2bf5e700a2155626235551206edaecb5fd11c49' && 'Disposable App to Server contract' || 'App to deployed Server revision contract' }}
+    name: ${{ matrix.server == 'e2bf5e700a2155626235551206edaecb5fd11c49' && 'Disposable App to Server contract' || 'App to Server release candidate contract' }}
     strategy:
       fail-fast: false
       matrix:
-        # Previous compatibility fixture followed by the deployed candidate.
-        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '49435d21e8faee1634816439a8abb1e39a3907e6']
+        # Previous compatibility fixture followed by the Server release candidate.
+        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', 'd09fdfdab5e1de34855a5ebda05d5a9af478b1a0']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
