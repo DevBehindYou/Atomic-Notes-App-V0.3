@@ -73,7 +73,7 @@ jobs:
       fail-fast: false
       matrix:
         # Previous compatibility fixture followed by the Server release candidate.
-        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', 'd09fdfdab5e1de34855a5ebda05d5a9af478b1a0']
+        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '8a9cc8ebaf9dcd2183fc111a63b39f6f104b9b7a']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
