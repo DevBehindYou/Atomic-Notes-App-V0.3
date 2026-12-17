@@ -23,7 +23,8 @@ class StagingVersionTest(unittest.TestCase):
                 + '-----BEGIN CERTIFICATE-----\n' + base64.b64encode(data).decode() + '\n'
                 + '-----END CERTIFICATE-----\n')
 
-    def verify(self, version_code, version_name='2.03.9', cert_output=None):
+    def verify(self, version_code, version_name='2.03.9', cert_output=None, *,
+               v3s=False, app_label='Atomic Staging'):
         workflow = WORKFLOW.read_text(encoding='utf-8')
         step = workflow.split('      - name: Verify APK identity, signer, embedded configuration and provenance\n', 1)[1]
         body = step.split("          python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0]
@@ -33,7 +34,7 @@ class StagingVersionTest(unittest.TestCase):
             (folder / 'pubspec.yaml').write_text('version: 2.03.9+9\n')
             (folder / 'staging-badging.txt').write_text(
                 f"package: name='com.notes.atomic.staging' versionCode='{version_code}' versionName='{version_name}'\n"
-                "application-label:'Atomic Staging'\n"
+                f"application-label:'{app_label}'\n"
                 "launchable-activity: name='com.notes.atomic.MainActivity' label=''\n"
                 "native-code: 'arm64-v8a'\n")
             (folder / 'staging-certs.txt').write_text(
@@ -46,6 +47,7 @@ class StagingVersionTest(unittest.TestCase):
                 archive.writestr('lib/arm64-v8a/libapp.so', endpoint + '\n' + client)
             environment = {'RUNNER_TEMP': str(folder), 'GITHUB_RUN_NUMBER': '2',
                            'API_BASE_URL': endpoint, 'GOOGLE_SERVER_CLIENT_ID': client,
+                           'ATOMIC_ANDROID_V3S': 'true' if v3s else 'false',
                            'GITHUB_SHA': 'c' * 40, 'GITHUB_WORKFLOW_REF': 'fixture',
                            'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
                            'GITHUB_SERVER_URL': 'https://github.com',
@@ -63,6 +65,18 @@ class StagingVersionTest(unittest.TestCase):
     def test_arm64_split_version_is_recorded(self):
         # Flutter adds ABI_VERSION(arm64=2) * 1000 to the input build number.
         self.assertEqual(self.verify(2002)['versionCode'], 2002)
+
+    def test_v3s_records_label_version_and_staging_package(self):
+        proof = self.verify(2002, '3.0.0', v3s=True, app_label='Atomic V3S')
+        self.assertEqual(proof['label'], 'Atomic V3S')
+        self.assertEqual(proof['versionName'], '3.0.0')
+        self.assertEqual(proof['package'], 'com.notes.atomic.staging')
+
+    def test_v3s_rejects_legacy_label_and_version(self):
+        with self.assertRaisesRegex(SystemExit, 'Wrong staging label'):
+            self.verify(2002, '3.0.0', v3s=True)
+        with self.assertRaisesRegex(SystemExit, 'Unexpected APK version'):
+            self.verify(2002, v3s=True, app_label='Atomic V3S')
 
     def test_unsplit_version_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, 'Unexpected APK version'):
