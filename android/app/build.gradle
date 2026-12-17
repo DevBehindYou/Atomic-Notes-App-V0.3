@@ -6,6 +6,7 @@ plugins {
 
 // Explicit opt-in: ordinary builds retain their existing package and labels.
 def androidStaging = System.getenv('ATOMIC_ANDROID_STAGING') == 'true'
+def atomicV3s = androidStaging && System.getenv('ATOMIC_ANDROID_V3S') == 'true'
 
 def localProperties = new Properties()
 def localPropertiesFile = rootProject.file('local.properties')
@@ -91,7 +92,7 @@ android {
             if (androidStaging) {
                 applicationIdSuffix = '.staging'
             }
-            manifestPlaceholders.atomicAppLabel = androidStaging ? 'Atomic Staging' :
+            manifestPlaceholders.atomicAppLabel = androidStaging ? (atomicV3s ? 'Atomic V3S' : 'Atomic Staging') :
                 (name in ['debug', 'profile'] ? 'Atomic Test' : 'Atomic')
         }
         release {
