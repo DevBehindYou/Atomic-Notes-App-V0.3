@@ -9,6 +9,7 @@ on:
       - 'pubspec.*'
       - '.github/workflows/staging-android.yml'
       - 'tools/test_staging_android_version.py'
+      - 'tools/verify_android_launcher.py'
   workflow_dispatch:
     inputs:
       atomic_v3s:
@@ -96,20 +97,24 @@ jobs:
           set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
           test -x "$AAPT"
+          APKANALYZER="$(command -v apkanalyzer || find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f -print -quit)"
+          test -x "$APKANALYZER"
           # This synthetic ID is compile-only. No PR APK is published or accepted for sign-in.
           for staging in false true; do
             ATOMIC_ANDROID_STAGING="$staging" flutter build apk "--$BUILD_MODE" \
               --target lib/main.dart --target-platform android-arm64 --split-per-abi --no-pub \
               --dart-define=API_BASE_URL=https://atomic-notes-app-server-staging.vercel.app/api \
               --dart-define=GOOGLE_SERVER_CLIENT_ID=000000000000-stagingcompileonly0000000000000000.apps.googleusercontent.com
-            "$AAPT" dump badging "build/app/outputs/flutter-apk/app-arm64-v8a-$BUILD_MODE.apk" > "$RUNNER_TEMP/badging.txt"
+            apk="build/app/outputs/flutter-apk/app-arm64-v8a-$BUILD_MODE.apk"
+            "$AAPT" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+            "$APKANALYZER" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
             package=com.notes.atomic
             label=Atomic
             if [ "$BUILD_MODE" = debug ]; then label='Atomic Test'; fi
             if [ "$staging" = true ]; then package=com.notes.atomic.staging; label='Atomic Staging'; fi
             grep -F "package: name='$package' " "$RUNNER_TEMP/badging.txt"
             grep -Fx "application-label:'$label'" "$RUNNER_TEMP/badging.txt"
-            grep -Eq "^launchable-activity: name='com.notes.atomic.MainActivity' " "$RUNNER_TEMP/badging.txt"
+            python3 tools/verify_android_launcher.py "$RUNNER_TEMP/manifest.xml" "$package" "$label"
           done
 
   release:
@@ -219,11 +224,16 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
           printf 'APK signing tool: %s\n' "$APKSIGNER"
+          APKANALYZER="$(command -v apkanalyzer || find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f -print -quit)"
+          test -x "$APKANALYZER"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/staging-badging.txt"
+          "$APKANALYZER" manifest print "$APK" > "$RUNNER_TEMP/staging-manifest.xml"
           "$APKSIGNER" verify --verbose --print-certs-pem "$APK" > "$RUNNER_TEMP/staging-certs.txt"
-          python3 - <<'PY'
+          PYTHONPATH=tools python3 - <<'PY'
           import base64, hashlib, json, os, re, subprocess, zipfile
           from pathlib import Path
+          import xml.etree.ElementTree as ET
+          from verify_android_launcher import MAIN_ACTIVITY, verify_launcher
           temp = Path(os.environ['RUNNER_TEMP'])
           badging = (temp / 'staging-badging.txt').read_text()
           certs = (temp / 'staging-certs.txt').read_text()
@@ -237,7 +247,10 @@ jobs:
           v3s = os.environ['ATOMIC_ANDROID_V3S'] == 'true'
           label = 'Atomic V3S' if v3s else 'Atomic Staging'
           require(f"application-label:'{label}'" in badging.splitlines(), 'Wrong staging label.')
-          require(re.search(r"^launchable-activity: name='com.notes.atomic.MainActivity' ", badging, re.M), 'Wrong launcher activity.')
+          try:
+              launcher_alias = verify_launcher((temp / 'staging-manifest.xml').read_text(), package_id, label)
+          except (ET.ParseError, ValueError) as error:
+              raise SystemExit(str(error)) from None
           require("native-code: 'arm64-v8a'" in badging.splitlines(), 'Expected arm64 APK.')
           expected_name = '3.0.0' if v3s else re.search(
               r'^version:\s*([^+\s]+)\+', Path('pubspec.yaml').read_text(), re.M).group(1)
@@ -277,7 +290,8 @@ jobs:
           source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
           require(source == os.environ['GITHUB_SHA'], 'Checkout does not match dispatched main commit.')
           provenance = {'package': package_id, 'label': label,
-                        'launchableActivity': 'com.notes.atomic.MainActivity', 'abi': 'arm64-v8a',
+                        'launchableActivity': launcher_alias, 'launcherTargetActivity': MAIN_ACTIVITY,
+                        'abi': 'arm64-v8a',
                         'versionName': version_name, 'versionCode': int(version_code),
                         'apkSha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
                         'certificateFingerprints': fingerprints, 'sourceCommit': source,

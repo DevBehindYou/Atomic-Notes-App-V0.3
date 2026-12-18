@@ -13,6 +13,24 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/staging-android.yml'
 
 
+def launcher_manifest(label):
+    launcher_filter = (
+        '<intent-filter><action android:name="android.intent.action.MAIN"/>'
+        '<category android:name="android.intent.category.LAUNCHER"/></intent-filter>'
+    )
+    aliases = ''.join(
+        f'<activity-alias android:name="com.notes.atomic.staging.LauncherIcon{icon}" '
+        f'android:targetActivity="com.notes.atomic.MainActivity" android:exported="true" '
+        f'android:enabled="{enabled}" android:label="{label}">{launcher_filter}</activity-alias>'
+        for icon, enabled in [('Light', 'true'), ('Dark', 'false'), ('Ember', 'false'), ('Obsidian', 'false')]
+    )
+    return (
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.notes.atomic.staging">'
+        f'<application android:label="{label}"><activity android:name="com.notes.atomic.MainActivity"/>'
+        f'{aliases}</application></manifest>'
+    )
+
+
 class StagingVersionTest(unittest.TestCase):
     certificate = b'public-certificate-fixture'
 
@@ -24,10 +42,10 @@ class StagingVersionTest(unittest.TestCase):
                 + '-----END CERTIFICATE-----\n')
 
     def verify(self, version_code, version_name='2.03.9', cert_output=None, *,
-               v3s=False, app_label='Atomic Staging'):
+               v3s=False, app_label='Atomic Staging', manifest=None):
         workflow = WORKFLOW.read_text(encoding='utf-8')
         step = workflow.split('      - name: Verify APK identity, signer, embedded configuration and provenance\n', 1)[1]
-        body = step.split("          python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0]
+        body = step.split("          PYTHONPATH=tools python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0]
         script = '\n'.join(line[10:] for line in body.splitlines())
         with tempfile.TemporaryDirectory(prefix='.staging-version-test-', dir=ROOT) as directory:
             folder = Path(directory)
@@ -35,8 +53,9 @@ class StagingVersionTest(unittest.TestCase):
             (folder / 'staging-badging.txt').write_text(
                 f"package: name='com.notes.atomic.staging' versionCode='{version_code}' versionName='{version_name}'\n"
                 f"application-label:'{app_label}'\n"
-                "launchable-activity: name='com.notes.atomic.MainActivity' label=''\n"
                 "native-code: 'arm64-v8a'\n")
+            (folder / 'staging-manifest.xml').write_text(
+                launcher_manifest(app_label) if manifest is None else manifest, encoding='utf-8')
             (folder / 'staging-certs.txt').write_text(
                 'Number of signers: 1\n' + self.certs() if cert_output is None else cert_output)
             apk = folder / 'build/app/outputs/flutter-apk/app-arm64-v8a-release.apk'
@@ -71,12 +90,32 @@ class StagingVersionTest(unittest.TestCase):
         self.assertEqual(proof['label'], 'Atomic V3S')
         self.assertEqual(proof['versionName'], '3.0.0')
         self.assertEqual(proof['package'], 'com.notes.atomic.staging')
+        self.assertEqual(proof['launchableActivity'], 'com.notes.atomic.staging.LauncherIconLight')
+        self.assertEqual(proof['launcherTargetActivity'], 'com.notes.atomic.MainActivity')
 
     def test_v3s_rejects_legacy_label_and_version(self):
         with self.assertRaisesRegex(SystemExit, 'Wrong staging label'):
             self.verify(2002, '3.0.0', v3s=True)
         with self.assertRaisesRegex(SystemExit, 'Unexpected APK version'):
             self.verify(2002, v3s=True, app_label='Atomic V3S')
+
+    def test_wrong_launcher_target_is_rejected(self):
+        manifest = launcher_manifest('Atomic Staging').replace(
+            'android:targetActivity="com.notes.atomic.MainActivity"',
+            'android:targetActivity="com.notes.atomic.OtherActivity"', 1)
+        with self.assertRaisesRegex(SystemExit, 'Wrong launcher alias target'):
+            self.verify(2002, manifest=manifest)
+
+    def test_two_enabled_launcher_aliases_are_rejected(self):
+        manifest = launcher_manifest('Atomic Staging').replace('android:enabled="false"', 'android:enabled="true"', 1)
+        with self.assertRaisesRegex(SystemExit, 'Wrong default launcher alias'):
+            self.verify(2002, manifest=manifest)
+
+    def test_alias_in_other_package_is_rejected(self):
+        manifest = launcher_manifest('Atomic Staging').replace(
+            'com.notes.atomic.staging.LauncherIconLight', 'com.notes.atomic.LauncherIconLight')
+        with self.assertRaisesRegex(SystemExit, 'Wrong launcher activity or icon alias set'):
+            self.verify(2002, manifest=manifest)
 
     def test_unsplit_version_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, 'Unexpected APK version'):
