@@ -938,27 +938,9 @@ class _ChatBubble extends StatelessWidget {
 
 // ---- chips --------------------------------------------------------------------
 
-/// All, Notes and To-dos with their counts, one chip per tag in use, and the
-/// sort button (screens spec, Home 3). Single-select: a tag shows notes of
-/// both kinds. The counts are the bloc's, taken before search and filters,
-/// so they stay put while typing.
+/// Type filters and a trailing sort control. Tags are available through search.
 class _ChipRow extends StatelessWidget {
   const _ChipRow();
-
-  /// Tags by count, highest first, then alphabetically. A selected tag that
-  /// no live note carries any more stays, at zero, so it can be left.
-  static List<MapEntry<String, int>> tags(NotesState state) {
-    final entries = state.tagCounts.entries.toList()
-      ..sort((a, b) {
-        final byCount = b.value.compareTo(a.value);
-        return byCount != 0 ? byCount : a.key.compareTo(b.key);
-      });
-    final tag = state.tag;
-    if (tag != null && !state.tagCounts.containsKey(tag)) {
-      entries.insert(0, MapEntry(tag, 0));
-    }
-    return entries;
-  }
 
   static const _types = [
     (NoteTypeFilter.all, 'All'),
@@ -978,14 +960,14 @@ class _ChipRow extends StatelessWidget {
               previous.type != current.type ||
               previous.tag != current.tag ||
               previous.sort != current.sort ||
-              !mapEquals(previous.typeCounts, current.typeCounts) ||
-              !mapEquals(previous.tagCounts, current.tagCounts),
+              !mapEquals(previous.typeCounts, current.typeCounts),
           builder: (context, state) {
             final chips = <Widget>[
               for (final (type, label) in _types)
                 AtomicFilterChip(
                   label: label,
                   count: state.typeCounts[type] ?? 0,
+                  compact: true,
                   selected: state.tag == null && state.type == type,
                   onSelected: () {
                     if (state.tag != null) {
@@ -994,33 +976,32 @@ class _ChipRow extends StatelessWidget {
                     bloc.add(NotesTypeFilterChanged(type));
                   },
                 ),
-              for (final entry in tags(state))
-                AtomicFilterChip.tag(
-                  key: ValueKey('home-tag-${entry.key}'),
-                  tag: entry.key,
-                  count: entry.value,
-                  selected: state.tag == entry.key,
-                  onSelected: () {
-                    if (state.type != NoteTypeFilter.all) {
-                      bloc.add(
-                          const NotesTypeFilterChanged(NoteTypeFilter.all));
-                    }
-                    bloc.add(NotesTagFilterChanged(entry.key));
-                  },
-                ),
-              _SortButton(sort: state.sort),
             ];
-            return SingleChildScrollView(
-              key: const ValueKey('home-chip-row'),
-              scrollDirection: Axis.horizontal,
+            return Padding(
               padding: EdgeInsets.symmetric(
-                  horizontal: margin, vertical: AtomicSpace.x2),
+                horizontal: margin,
+                vertical: AtomicSpace.x2,
+              ),
               child: Row(
                 children: [
-                  for (var i = 0; i < chips.length; i++) ...[
-                    if (i > 0) const SizedBox(width: AtomicSpace.chipGap),
-                    chips[i],
-                  ],
+                  Flexible(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('home-chip-row'),
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < chips.length; i++) ...[
+                            if (i > 0)
+                              const SizedBox(width: AtomicSpace.chipGap),
+                            chips[i],
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AtomicSpace.chipGap),
+                  _SortButton(sort: state.sort),
                 ],
               ),
             );
