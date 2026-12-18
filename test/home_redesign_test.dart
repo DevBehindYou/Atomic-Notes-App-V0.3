@@ -649,8 +649,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(bloc.state.notes.map((n) => n.id), ['z']);
-      // The chips stay and combine with the query.
-      expect(_chip('#Work'), findsOneWidget);
+      expect(_chip('All'), findsOneWidget);
+      expect(_chip('#Work'), findsNothing);
     });
 
     testWidgets('at full motion the swap is a 200 ms shared-axis transition', (
@@ -884,9 +884,9 @@ void main() {
   });
 
   group('chips', () {
-    testWidgets(
-        'type and tag chips show the bloc counts; tags by count, then name',
-        (tester) async {
+    testWidgets('the Home row contains the three counted types and sort', (
+      tester,
+    ) async {
       final bloc = await _home(tester, _tags());
       await _settle(tester);
       final labels = tester
@@ -898,76 +898,68 @@ void main() {
         'All:${counts[NoteTypeFilter.all]}',
         'Notes:${counts[NoteTypeFilter.notes]}',
         'To-dos:${counts[NoteTypeFilter.todos]}',
-        '#Work:2',
-        '#Alpha:1',
-        '#Home:1',
-        '#Zed:1',
       ]);
+      expect(find.byTooltip('Sort notes'), findsOneWidget);
       expect(counts[NoteTypeFilter.all], 5);
       expect(tester.widget<AtomicFilterChip>(_chip('All')).selected, isTrue);
     });
 
     testWidgets(
-        'a tag chip shows notes of both kinds; a type chip clears the tag',
-        (tester) async {
-      final bloc = await _home(tester, _tags());
-      await _settle(tester);
-      await _tapChip(tester, _chip('To-dos'));
-      expect(bloc.state.type, NoteTypeFilter.todos);
-      await _tapChip(tester, _chip('#Work'));
-      expect(bloc.state.tag, 'Work');
-      expect(bloc.state.type, NoteTypeFilter.all);
-      expect(_cardIds(tester)..sort(), ['w1', 'w2']);
-      // The type chips keep counting every note, not the two on view.
-      expect(tester.widget<AtomicFilterChip>(_chip('All')).count, 5);
-      expect(tester.widget<AtomicFilterChip>(_chip('All')).count,
-          bloc.state.typeCounts[NoteTypeFilter.all]);
-      expect(tester.widget<AtomicFilterChip>(_chip('#Work')).selected, isTrue);
-      expect(tester.widget<AtomicFilterChip>(_chip('All')).selected, isFalse);
-      await _tapChip(tester, _chip('Notes'));
-      expect(bloc.state.tag, isNull);
-      expect(bloc.state.type, NoteTypeFilter.notes);
-      expect(tester.widget<AtomicFilterChip>(_chip('Notes')).selected, isTrue);
-    });
+      'hashtag search finds tagged notes and respects the type filter',
+      (tester) async {
+        final bloc = await _home(tester, _tags());
+        await _settle(tester);
+        await _openSearch(tester);
+        await tester.enterText(find.byType(TextField), '#woRK');
+        await _settle(tester);
+        expect(_cardIds(tester)..sort(), ['w1', 'w2']);
+        expect(_chip('#Work'), findsNothing);
+        expect(tester.widget<AtomicFilterChip>(_chip('All')).count, 5);
 
-    testWidgets(
-        'counts hold while searching and follow changes behind the scenes, '
-        'so no stale chip survives', (tester) async {
+        await _tapChip(tester, _chip('To-dos'));
+        expect(bloc.state.type, NoteTypeFilter.todos);
+        expect(_cardIds(tester), ['w2']);
+        await _tapChip(tester, _chip('Notes'));
+        expect(bloc.state.type, NoteTypeFilter.notes);
+        expect(_cardIds(tester)..sort(), ['w1', 'w2']);
+        expect(bloc.state.query, '#woRK');
+      },
+    );
+
+    testWidgets('a hashtag search updates as notes change behind the scenes', (
+      tester,
+    ) async {
       final source = _tags();
       final bloc = await _home(tester, source);
       await _settle(tester);
       await _openSearch(tester);
-      await tester.enterText(find.byType(TextField), 'zzz');
-      await tester.pump();
-      await tester.pump();
-      expect(bloc.state.notes, isEmpty);
-      expect(tester.widget<AtomicFilterChip>(_chip('All')).count, 5);
-      expect(tester.widget<AtomicFilterChip>(_chip('#Work')).count, 2);
-      await tester.tap(find.byTooltip('Cancel'));
+      await tester.enterText(find.byType(TextField), '#Zed');
       await _settle(tester);
+      expect(_cardIds(tester), ['z']);
+      expect(tester.widget<AtomicFilterChip>(_chip('All')).count, 5);
 
-      await _tapChip(tester, _chip('#Zed'));
-      expect(bloc.state.tag, 'Zed');
       source.changeBehindTheScenes(() => source.byId('z')!.deleted = true);
       await tester.pump();
       await tester.pump();
-      expect(_chip('#Zed'), findsNothing);
-      expect(bloc.state.tag, isNull);
+      expect(bloc.state.notes, isEmpty);
+      expect(bloc.state.query, '#Zed');
       expect(tester.widget<AtomicFilterChip>(_chip('All')).selected, isTrue);
       expect(tester.widget<AtomicFilterChip>(_chip('All')).count, 4);
-      expect(tester.widget<AtomicFilterChip>(_chip('All')).count,
-          bloc.state.typeCounts[NoteTypeFilter.all]);
+      expect(
+        tester.widget<AtomicFilterChip>(_chip('All')).count,
+        bloc.state.typeCounts[NoteTypeFilter.all],
+      );
 
       source.changeBehindTheScenes(() => source.byId('w2')!.deleted = true);
       await tester.pump();
       await tester.pump();
-      expect(tester.widget<AtomicFilterChip>(_chip('#Work')).count, 1);
-      expect(tester.widget<AtomicFilterChip>(_chip('To-dos')).count,
-          bloc.state.typeCounts[NoteTypeFilter.todos]);
+      expect(
+        tester.widget<AtomicFilterChip>(_chip('To-dos')).count,
+        bloc.state.typeCounts[NoteTypeFilter.todos],
+      );
     });
 
-    testWidgets(
-        'the sort button opens the sheet; Oldest shows the dot and the '
+    testWidgets('the sort button opens the sheet; Oldest shows the dot and the '
         'order flips', (tester) async {
       final bloc = await _home(tester, _three());
       await _settle(tester);
@@ -983,28 +975,40 @@ void main() {
       expect(bloc.state.sort, NoteSort.oldest);
       expect(_cardIds(tester), ['c', 'b', 'a']);
       final sort = find.byWidgetPredicate(
-          (w) => w is AtomicIconButton && w.tooltip == 'Sort notes');
+        (w) => w is AtomicIconButton && w.tooltip == 'Sort notes',
+      );
       expect(tester.widget<AtomicIconButton>(sort).dot, isTrue);
       expect(find.bySemanticsLabel('Sort notes, oldest first'), findsOneWidget);
       // Choosing the order keeps the type and tag.
       expect(bloc.state.type, NoteTypeFilter.all);
     });
 
-    testWidgets('a long tag truncates at 160 dp; its full name is spoken', (
-      tester,
-    ) async {
-      final long = 'L' * NoteDocument.maxTagCharacters;
-      await _home(
-          tester,
-          FakeNotesSource(notes: [
-            _tagged('x', 'Long', [long])
-          ]));
-      await _settle(tester);
-      final chip = _chip('#$long');
-      expect(tester.getSize(chip).width, lessThan(160 + 80));
-      expect(find.bySemanticsLabel('#$long, 1'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'the sort control stays visible at 320 dp and 2x ($direction)',
+        (tester) async {
+          await _home(
+            tester,
+            _tags(),
+            size: const Size(320, 860),
+            textScale: 2,
+            direction: direction,
+          );
+          await _settle(tester);
+          final sort = find.byTooltip('Sort notes');
+          expect(sort.hitTestable(), findsOneWidget);
+          expect(tester.getSize(sort), const Size(48, 48));
+          await tester.ensureVisible(_chip('To-dos'));
+          await _settle(tester);
+          expect(_chip('To-dos').hitTestable(), findsOneWidget);
+          expect(sort.hitTestable(), findsOneWidget);
+          await tester.tap(sort);
+          await _settle(tester);
+          expect(find.text('Sort notes'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 
   group('cards and empty states', () {
@@ -1075,7 +1079,8 @@ void main() {
     ) async {
       final bloc = await _home(tester, _tags());
       await _settle(tester);
-      await _tapChip(tester, _chip('#Alpha'));
+      await _tapChip(tester, _chip('Notes'));
+      expect(bloc.state.type, NoteTypeFilter.notes);
       await _openSearch(tester);
       await tester.enterText(find.byType(TextField), 'nothing like this');
       await tester.pump();
@@ -1184,14 +1189,14 @@ void main() {
         (tester) async {
       final (bloc, routes, events) = await _shell(tester, _tags());
       await _settle(tester);
-      await _tapChip(tester, _chip('#Work'));
+      await _tapChip(tester, _chip('To-dos'));
       await tester.tap(find.bySemanticsLabel('Settings and profile'));
       await tester.pumpAndSettle();
       expect(routes.pushed.last, '/settingspage');
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
-      expect(bloc.state.tag, 'Work');
-      expect(tester.widget<AtomicFilterChip>(_chip('#Work')).selected, isTrue);
+      expect(bloc.state.type, NoteTypeFilter.todos);
+      expect(tester.widget<AtomicFilterChip>(_chip('To-dos')).selected, isTrue);
       expect(_strip, findsOneWidget);
 
       await tester.tap(find.byTooltip('Notifications'));
@@ -1249,14 +1254,14 @@ void main() {
     ) async {
       final bloc = await _home(tester, _tags());
       await _settle(tester);
-      await _tapChip(tester, _chip('#Work'));
+      await _tapChip(tester, _chip('Notes'));
       await tester.tap(find.byKey(const ValueKey('w1')));
       await tester.pumpAndSettle();
       expect(find.byType(NotesEditorPage), findsOneWidget);
       await tester.tap(find.byTooltip('Back to notes'));
       await tester.pumpAndSettle();
       expect(find.byType(NotesEditorPage), findsNothing);
-      expect(bloc.state.tag, 'Work');
+      expect(bloc.state.type, NoteTypeFilter.notes);
       expect(_strip.hitTestable(), findsOneWidget);
       expect(_title, findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1373,7 +1378,7 @@ void main() {
               .isHeader,
           isTrue);
       expect(find.bySemanticsLabel('All, 5'), findsOneWidget);
-      expect(find.bySemanticsLabel('#Work, 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('#Work, 2'), findsNothing);
       final all = tester.getSemantics(find.bySemanticsLabel('All, 5'));
       expect(
           all.getSemanticsData().flagsCollection.isSelected, Tristate.isTrue);

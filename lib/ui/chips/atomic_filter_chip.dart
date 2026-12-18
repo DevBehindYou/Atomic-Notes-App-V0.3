@@ -18,6 +18,7 @@ class AtomicFilterChip extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.count,
+    this.compact = false,
   }) : maxLabelWidth = null;
 
   /// A tag, shown as `#tag` exactly as stored. Long tags truncate at 160 dp;
@@ -29,12 +30,14 @@ class AtomicFilterChip extends StatelessWidget {
     required this.onSelected,
     this.count,
   })  : label = '#$tag',
-        maxLabelWidth = 160;
+        maxLabelWidth = 160,
+        compact = false;
 
   final String label;
   final bool selected;
   final VoidCallback? onSelected;
   final int? count;
+  final bool compact;
   final double? maxLabelWidth;
 
   static const double height = 40;
@@ -66,7 +69,7 @@ class AtomicFilterChip extends StatelessWidget {
         curve: AtomicMotion.standardCurve,
         constraints: const BoxConstraints(minHeight: height),
         padding: EdgeInsets.only(
-          left: AtomicSpace.x4,
+          left: compact ? AtomicSpace.x2 : AtomicSpace.x4,
           right: count == null ? AtomicSpace.x4 : AtomicSpace.x2,
           top: AtomicSpace.x1,
           bottom: AtomicSpace.x1,
@@ -80,7 +83,7 @@ class AtomicFilterChip extends StatelessWidget {
           children: [
             Flexible(child: text),
             if (count != null) ...[
-              const SizedBox(width: AtomicSpace.x2),
+              SizedBox(width: compact ? AtomicSpace.x1 : AtomicSpace.x2),
               AnimatedSwitcher(
                 duration: duration,
                 child: CountBubble(
