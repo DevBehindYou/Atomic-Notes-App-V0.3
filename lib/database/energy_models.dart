@@ -238,6 +238,8 @@ class EnergyLimits extends Equatable {
   final int syncStandardCost;
   final int syncInstantCost;
   final int syncStandardIntervalSeconds;
+  final int? dailyGrantEnergy;
+  final int? dailyGrantIntervalSeconds;
 
   const EnergyLimits({
     this.noteLimitFree = 30,
@@ -246,6 +248,8 @@ class EnergyLimits extends Equatable {
     this.syncStandardCost = 5,
     this.syncInstantCost = 10,
     this.syncStandardIntervalSeconds = 3600,
+    this.dailyGrantEnergy,
+    this.dailyGrantIntervalSeconds,
   });
 
   static const _defaultTiers = <NoteLimitTier>[
@@ -263,7 +267,24 @@ class EnergyLimits extends Equatable {
         syncStandardCost,
         syncInstantCost,
         syncStandardIntervalSeconds,
+        dailyGrantEnergy,
+        dailyGrantIntervalSeconds,
       ];
+
+  String dailyGrantDescription(int capacity) {
+    final grant = dailyGrantEnergy;
+    final seconds = dailyGrantIntervalSeconds;
+    if (grant == null || grant <= 0 || seconds == null || seconds <= 0) {
+      return 'Daily grants refill your energy up to $capacity.';
+    }
+    final (count, unit) = switch (seconds) {
+      _ when seconds % 3600 == 0 => (seconds ~/ 3600, 'hour'),
+      _ when seconds % 60 == 0 => (seconds ~/ 60, 'minute'),
+      _ => (seconds, 'second'),
+    };
+    return '+$grant energy every $count $unit${count == 1 ? '' : 's'}, '
+        'up to $capacity.';
+  }
 
   /// The tier past [currentLimit], or null at the ceiling (or a limit that matches no tier).
   NoteLimitTier? tierAfter(int currentLimit) {
@@ -284,6 +305,11 @@ class EnergyLimits extends Equatable {
       return v is num ? v.toInt() : fallback;
     }
 
+    int? positiveInt(String key) {
+      final value = m[key];
+      return value is int && value > 0 ? value : null;
+    }
+
     const d = EnergyLimits();
     final rawTiers = m['note_limit_tiers'];
     final tiers = rawTiers is List
@@ -301,6 +327,8 @@ class EnergyLimits extends Equatable {
       syncInstantCost: asInt('sync_instant_cost', d.syncInstantCost),
       syncStandardIntervalSeconds: asInt(
           'sync_standard_interval_seconds', d.syncStandardIntervalSeconds),
+      dailyGrantEnergy: positiveInt('daily_grant_energy'),
+      dailyGrantIntervalSeconds: positiveInt('daily_grant_interval_seconds'),
     );
   }
 }

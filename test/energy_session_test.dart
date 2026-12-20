@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:atomic_notes/api/atomic_notes_api.dart';
+import 'package:atomic_notes/database/energy_models.dart';
 import 'package:atomic_notes/database/energy_service.dart';
 import 'package:atomic_notes/database/note_quota.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +41,134 @@ void main() {
   late EnergyService service;
   setUp(() async { await NoteQuota.reset(); api = WalletApi(); service = EnergyService.forTest(api); });
   tearDown(() async { service.dispose(); await NoteQuota.reset(); });
+
+  test('rate refreshes and downlevel responses replace the advertised grant',
+      () async {
+    for (final amount in [20, 21, 20, null]) {
+      final pending = service.refresh();
+      api.requests.last.complete({
+        ...wallet(3, 40),
+        if (amount != null)
+          'limits': {
+            'daily_grant_energy': amount,
+            'daily_grant_interval_seconds': 86400,
+          },
+      });
+      await pending;
+      expect(service.limits.dailyGrantEnergy, amount);
+      expect(service.limits.dailyGrantIntervalSeconds,
+          amount == null ? null : 86400);
+      expect(service.energy, 20);
+    }
+  });
+
+  test('a policy without a wallet cannot supply a rate for another owner',
+      () async {
+    final pending = service.init();
+    api.requests.single.complete({
+      'wallet': null,
+      'history': <dynamic>[],
+      'limits': {
+        'daily_grant_energy': 21,
+        'daily_grant_interval_seconds': 86400,
+      },
+    });
+    await pending;
+    expect(service.hasLoaded, isFalse);
+    expect(service.limits.dailyGrantEnergy, isNull);
+    expect(service.wallet, Wallet.empty);
+  });
+
+  test('older and malformed policies keep the cap without quoting a rate', () {
+    for (final (amount, seconds) in [
+      (null, null),
+      (21, null),
+      (null, 86400),
+      (0, 86400),
+      (-1, 86400),
+      (21.5, 86400),
+      ('21', 86400),
+      (21, 0),
+      (21, -1),
+      (21, '86400'),
+    ]) {
+      final limits = EnergyLimits.fromMap({
+        'sync_standard_cost': 7,
+        if (amount != null) 'daily_grant_energy': amount,
+        if (seconds != null) 'daily_grant_interval_seconds': seconds,
+      });
+      expect(limits.dailyGrantDescription(150),
+          'Daily grants refill your energy up to 150.',
+          reason: 'amount=$amount seconds=$seconds');
+      expect(limits.syncStandardCost, 7);
+    }
+  });
+
+  test('a change in interval alone updates the grant description', () {
+    EnergyLimits? previous;
+    for (final (seconds, interval) in [
+      (86400, '24 hours'),
+      (3600, '1 hour'),
+      (5400, '90 minutes'),
+      (61, '61 seconds'),
+    ]) {
+      final limits = EnergyLimits.fromMap({
+        'daily_grant_energy': 21,
+        'daily_grant_interval_seconds': seconds,
+      });
+      expect(limits, isNot(previous));
+      expect(limits.dailyGrantDescription(150),
+          '+21 energy every $interval, up to 150.');
+      previous = limits;
+    }
+  });
+
+  test('offline refresh retains the last policy only for its wallet owner',
+      () async {
+    final initial = service.init();
+    api.requests.single.complete({
+      'wallet': {
+        'energy': 149, 'energy_cap': 150, 'note_limit': 40, 'coins': 3,
+      },
+      'history': <dynamic>[],
+      'limits': {
+        'daily_grant_energy': 21,
+        'daily_grant_interval_seconds': 86400,
+      },
+    });
+    await initial;
+    final retry = service.refresh();
+    api.requests.last.completeError(Exception('Failed host lookup'));
+    await retry;
+    expect(service.error, 'You appear to be offline.');
+    expect(service.energy, 149);
+    expect(service.limits.dailyGrantDescription(service.energyCap),
+        '+21 energy every 24 hours, up to 150.');
+    expect(NoteQuota.limit, 40);
+
+    final stale = service.refresh();
+    final staleRequest = api.requests.last;
+    api.user = 'b';
+    api.revision++;
+    final other = service.refresh();
+    expect(service.limits.dailyGrantEnergy, isNull);
+    expect(service.wallet, Wallet.empty);
+    expect(service.hasLoaded, isFalse);
+    api.requests.last.completeError(Exception('Failed host lookup'));
+    await other;
+    staleRequest.complete({
+      ...wallet(999, 100),
+      'limits': {
+        'daily_grant_energy': 20,
+        'daily_grant_interval_seconds': 86400,
+      },
+    });
+    await stale;
+    expect(service.limits, const EnergyLimits());
+    expect(service.wallet, Wallet.empty);
+    expect(service.error, 'You appear to be offline.');
+    expect(NoteQuota.limit, 30);
+  });
 
   test('R9 old account refresh cannot alter the new wallet quota or loading flag', () async {
     final old = service.refresh();

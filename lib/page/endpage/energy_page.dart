@@ -698,7 +698,7 @@ class _EnergyHero extends StatelessWidget {
           ),
           const SizedBox(height: AtomicSpace.x4),
           Text(
-            '+20 energy every 24h, up to $cap. Each automatic upload batch '
+            '${l.dailyGrantDescription(cap)} Each automatic upload batch '
             'costs ${l.syncStandardCost} energy; the hourly window is shared '
             'across your account. Each instant upload batch costs '
             '${l.syncInstantCost}. Large syncs can use multiple batches. '

@@ -285,13 +285,33 @@ void main() {
     testWidgets('quotes the policy prices and the economy constants',
         (tester) async {
       _view(tester, const Size(400, 860));
-      EnergyService.instance.debugSet(
-          limits: const EnergyLimits(syncInstantCost: 13, syncStandardCost: 7));
+      const changed = EnergyLimits(
+        syncInstantCost: 13,
+        syncStandardCost: 7,
+        dailyGrantEnergy: 21,
+        dailyGrantIntervalSeconds: 86400,
+      );
+      const wallet = Wallet(
+          coins: 0, energy: 149, energyCap: 150, lastDailyGrantAt: null);
+      EnergyService.instance.debugSet(wallet: wallet);
+      addTearDown(() => EnergyService.instance.debugSet(wallet: Wallet.empty));
       await _pumpEnergy(tester);
-      expect(
-          _containing('+${EnergyService.dailyGrant} Atomic Energy free every '
-              '24 hours'),
+      expect(_containing('Daily grants refill your energy up to 150.'),
           findsOneWidget);
+      const baseline = EnergyLimits(
+        dailyGrantEnergy: 20,
+        dailyGrantIntervalSeconds: 86400,
+      );
+      for (final limits in [baseline, changed, baseline]) {
+        EnergyService.instance.debugSet(limits: limits);
+        await tester.pump();
+        expect(
+            _containing('+${limits.dailyGrantEnergy} energy every 24 hours, '
+                'up to 150.'),
+            findsOneWidget);
+        expect(_containing('up to 120.'), findsNothing);
+      }
+      EnergyService.instance.debugSet(limits: changed);
       await _tap(tester, 'Next');
       await _tap(tester, 'Next');
       expect(
