@@ -79,12 +79,13 @@ CoinDetails _details({String? cursor}) => CoinDetails(
 Wallet _wallet(
         {int coins = 45,
         int energy = 110,
+        int energyCap = 120,
         int noteLimit = 30,
         CoinDetails? details}) =>
     Wallet(
       coins: coins,
       energy: energy,
-      energyCap: 120,
+      energyCap: energyCap,
       lastDailyGrantAt: null,
       noteLimit: noteLimit,
       coinDetails: details,
@@ -114,6 +115,7 @@ class _Store extends FakeEnergyStore {
 _Store _store({
   int coins = 45,
   int energy = 110,
+  int energyCap = 120,
   int noteLimit = 30,
   CoinDetails? details,
   List<EnergyTx>? history,
@@ -121,7 +123,11 @@ _Store _store({
 }) {
   final s = _Store(
     wallet: _wallet(
-        coins: coins, energy: energy, noteLimit: noteLimit, details: details),
+        coins: coins,
+        energy: energy,
+        energyCap: energyCap,
+        noteLimit: noteLimit,
+        details: details),
     limits: limits,
     history: history ?? _history,
   );
@@ -372,7 +378,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Convert coins'), findsOneWidget);
       expect(find.text('= 40 energy'), findsOneWidget);
-      expect(find.text('You have 45 coins.'), findsOneWidget);
+      expect(find.text('You can convert up to 3 of your 45 coins.'),
+          findsOneWidget);
       // At one coin there is nothing less to pick.
       expect(
           tester
@@ -385,6 +392,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('= 80 energy'), findsOneWidget);
       await tester.tap(find.byTooltip('More coins'));
+      await tester.pumpAndSettle();
+      expect(find.text('= 120 energy'), findsOneWidget);
       await tester.tap(find.byTooltip('Fewer coins'));
       await tester.pumpAndSettle();
       expect(find.text('= 80 energy'), findsOneWidget);
@@ -406,15 +415,105 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('energy-convert')));
       await tester.pumpAndSettle();
-      expect(
-          find.text('That would overflow your 120 cap. Use some energy first '
-              'or convert fewer coins.'),
+      expect(find.text('Use 20 energy before converting 1 coin.'),
           findsOneWidget);
+      expect(find.text('100 of 120 energy · 45 coins'), findsOneWidget);
+      expect(
+          tester
+              .widget<AtomicIconButton>(
+                  find.byKey(const ValueKey('energy-convert-more')))
+              .onPressed,
+          isNull);
       final confirm = find.byKey(const ValueKey('energy-convert-confirm'));
       expect(tester.widget<AtomicButton>(confirm).onPressed, isNull);
       await tester.tap(confirm, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(store.converted, isEmpty);
+    });
+
+    testWidgets('partial room only allows whole coins at the current rate',
+        (tester) async {
+      final store = _store(
+        coins: 5,
+        energy: 37,
+        energyCap: 90,
+        limits: const EnergyLimits(coinToEnergy: 24),
+      );
+      await _pump(tester, store);
+      await tester.tap(find.byKey(const ValueKey('energy-convert')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('You can convert up to 2 of your 5 coins.'),
+          findsOneWidget);
+      expect(find.text('Estimated balance · 61 of 90 energy · 4 coins'),
+          findsOneWidget);
+      final more = find.byKey(const ValueKey('energy-convert-more'));
+      // Two taps before the next frame must not skip past the limit.
+      await tester.tap(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AtomicIconButton>(more).onPressed, isNull);
+      expect(find.text('= 48 energy'), findsOneWidget);
+      expect(find.text('Estimated balance · 85 of 90 energy · 3 coins'),
+          findsOneWidget);
+      expect(store.converted, isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('energy-convert-confirm')));
+      await tester.pumpAndSettle();
+      expect(store.converted, [2]);
+      expect(store.wallet.energy, 85);
+      expect(store.wallet.coins, 3);
+      expect(find.text('Converted 2 coins to 48 energy.'), findsOneWidget);
+      await _settleSnackBar(tester);
+    });
+
+    testWidgets('a wallet change invalidates the open estimate', (tester) async {
+      final store = _store(coins: 3, energy: 40);
+      await _pump(tester, store);
+      final convert = find.byKey(const ValueKey('energy-convert'));
+      await tester.tap(convert);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More coins'));
+      await tester.pumpAndSettle();
+      expect(find.text('Estimated balance · 120 of 120 energy · 1 coin'),
+          findsOneWidget);
+
+      store.change(() => store.wallet = _wallet(coins: 3, energy: 80));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Your balance or prices changed'),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('energy-convert-confirm')), findsNothing);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(store.converted, isEmpty);
+      await tester.tap(convert);
+      await tester.pumpAndSettle();
+      expect(find.text('You can convert up to 1 of your 3 coins.'),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('energy-convert-confirm')));
+      await tester.pumpAndSettle();
+      expect(store.converted, [1]);
+      expect(store.wallet.energy, 120);
+      await _settleSnackBar(tester);
+    });
+
+    testWidgets('a rate change just before confirmation cancels the purchase',
+        (tester) async {
+      final store = _store(coins: 2, energy: 0);
+      await _pump(tester, store);
+      await tester.tap(find.byKey(const ValueKey('energy-convert')));
+      await tester.pumpAndSettle();
+      final confirm = tester.widget<AtomicButton>(
+          find.byKey(const ValueKey('energy-convert-confirm')));
+
+      // The new rate still fits, but the user only saw the old quote.
+      store.change(() => store.limits = const EnergyLimits(coinToEnergy: 30));
+      confirm.onPressed!();
+      await tester.pumpAndSettle();
+      expect(store.converted, isEmpty);
+      expect(find.textContaining('Your balance or prices changed'),
+          findsOneWidget);
+      await _settleSnackBar(tester);
     });
 
     testWidgets('the stepper stops at the coins there are', (tester) async {
@@ -424,6 +523,7 @@ void main() {
       await tester.pumpAndSettle();
       Finder more() => find.byKey(const ValueKey('energy-convert-more'));
       Finder less() => find.byKey(const ValueKey('energy-convert-less'));
+      expect(find.text('You can convert 2 coins.'), findsOneWidget);
       expect(tester.widget<AtomicIconButton>(less()).onPressed, isNull);
       expect(tester.widget<AtomicIconButton>(more()).onPressed, isNotNull);
       await tester.tap(more());
@@ -431,6 +531,8 @@ void main() {
       expect(tester.widget<AtomicIconButton>(more()).onPressed, isNull);
       expect(tester.widget<AtomicIconButton>(less()).onPressed, isNotNull);
       expect(find.text('= 80 energy'), findsOneWidget);
+      expect(find.text('Estimated balance · 80 of 120 energy · 0 coins'),
+          findsOneWidget);
     });
 
     testWidgets('closing the sheet converts nothing', (tester) async {
