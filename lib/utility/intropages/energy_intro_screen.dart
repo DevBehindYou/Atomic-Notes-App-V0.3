@@ -1,4 +1,5 @@
 import 'package:atomic_notes/database/energy_service.dart';
+import 'package:atomic_notes/database/energy_store.dart';
 import 'package:atomic_notes/utility/intropages/intro_art.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -12,11 +13,12 @@ import 'package:hive_ce/hive_ce.dart';
 /// manual replay. Skip and "Got it" both set the flag; system Back leaves
 /// it unset, so the tour shows again next time.
 ///
-/// Every number comes from the policy: the sync prices from the Server's
-/// limits, the energy cap from the wallet, and the grant and conversion rate
-/// from the [EnergyService] economy constants.
+/// Grant details and sync prices follow the Server's limits. Capacity comes
+/// from the signed-in wallet.
 class EnergyIntroScreen extends StatefulWidget {
-  const EnergyIntroScreen({super.key});
+  const EnergyIntroScreen({super.key, this.store});
+
+  final EnergyStore? store;
 
   /// authBox flag: has this device seen the energy tour yet.
   static const String seenFlag = 'hasSeenEnergyIntro';
@@ -26,8 +28,7 @@ class EnergyIntroScreen extends StatefulWidget {
 }
 
 class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
-  List<IntroTourPage> _pages() {
-    final energy = EnergyService.instance;
+  List<IntroTourPage> _pages(EnergyStore energy) {
     final limits = energy.limits;
     return [
       IntroTourPage(
@@ -37,8 +38,8 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
         ),
         eyebrow: 'Atomic Energy',
         title: 'Energy powers\nyour sync.',
-        body: 'You get +${EnergyService.dailyGrant} Atomic Energy free every '
-            '24 hours, up to ${energy.energyCap}. Local note-taking is always '
+        body: '${limits.dailyGrantDescription(energy.wallet.energyCap)} '
+            'Local note-taking is always '
             'free — energy only powers cloud sync.',
       ),
       IntroTourPage(
@@ -93,10 +94,14 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return IntroTour(
-      doneLabel: 'Got it',
-      onFinish: _finish,
-      pages: _pages(),
+    final store = widget.store ?? EnergyService.instance;
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => IntroTour(
+        doneLabel: 'Got it',
+        onFinish: _finish,
+        pages: _pages(store),
+      ),
     );
   }
 }

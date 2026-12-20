@@ -27,11 +27,10 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   // Economy constants, mirrored from the server so the UI can explain them.
   // The server is authoritative; these are for display/estimation only.
   static const int coinToEnergy = 40; // 1 coin -> 40 energy
-  static const int dailyGrant = 20; // +20 every 24h (server clock)
   // Note: the full capacity (120) is per-user and read from the wallet via the
   // `energyCap` instance getter below — no static constant, to avoid shadowing.
-  static const int syncStandardCost = 5; // automatic sync, once an hour (4 per grant)
-  static const int syncInstantCost = 10; // instant sync (2 per grant)
+  static const int syncStandardCost = 5; // automatic sync, once an hour
+  static const int syncInstantCost = 10;
 
   final ApiClient _api;
   int _generation = 0;
@@ -84,27 +83,8 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
 
   // ---- lifecycle --------------------------------------------------------
 
-  /// Run after sign-in (splash) and any time the screen wants fresh data.
-  /// Ensures a wallet row exists, applies the daily grant, then loads.
-  ///
-  /// MIGRATION NOTE: the server's GET /energy already calls energyEnsure +
-  /// energyGrantDaily itself (see routes/energy.ts), so refresh() alone
-  /// would be enough — this still calls them explicitly first, matching the
-  /// old two-step shape, since it's harmless (both are idempotent) and
-  /// keeps this diff smaller than restructuring the lifecycle too.
-  Future<void> init() async {
-    final uid = _uid;
-    // A different account must never see the previous user's balances.
-    if (uid != _boundUser) {
-      _generation++;
-      _wallet = Wallet.empty;
-      _history = const [];
-      _error = null;
-      _boundUser = uid;
-    }
-    if (uid == null) return;
-    await refresh();
-  }
+  /// GET /energy creates the wallet and applies any grant on the Server clock.
+  Future<void> init() => refresh();
 
   /// Drop in-memory balances (called on logout by SessionGuard).
   void clear() {
@@ -125,6 +105,9 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   @override
   Future<void> refresh() async {
     final uid = _uid;
+    // A sync can refresh before splash does. Retain the last known wallet and
+    // policy through offline retries only while they belong to this account.
+    if (_boundUser != null && uid != _boundUser) clear();
     if (uid == null) return;
     final generation = _generation;
     final revision = _api.sessionRevision;
@@ -137,10 +120,7 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
     try {
       final state = await _api.energyState();
       if (!current()) return;
-      _boundUser = uid;
-      if (state['wallet'] != null) {
-        _adopt(state);
-      }
+      _adopt(state);
       _history = (state['history'] as List)
           .map((e) => EnergyTx.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList();
@@ -246,12 +226,15 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
     final wallet = state['wallet'];
     if (wallet is Map) {
       _wallet = Wallet.fromMap({...Map<String, dynamic>.from(wallet), 'coin_details': state['coin_details']});
+      _boundUser = _uid;
       unawaited(NoteQuota.setLimit(_wallet.noteLimit));
     }
+    // Only quote a rate with its owner's wallet. Older responses can omit
+    // the grant fields or the entire limits object after a rollback.
     final limits = state['limits'];
-    if (limits is Map) {
-      _limits = EnergyLimits.fromMap(Map<String, dynamic>.from(limits));
-    }
+    _limits = wallet is Map && limits is Map
+        ? EnergyLimits.fromMap(Map<String, dynamic>.from(limits))
+        : const EnergyLimits();
   }
 
   @visibleForTesting

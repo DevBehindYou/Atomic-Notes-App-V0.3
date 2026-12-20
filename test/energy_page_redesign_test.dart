@@ -210,6 +210,32 @@ Finder _inTier(int limit, Finder matching) => find.descendant(
     of: find.byKey(ValueKey('capacity-$limit')), matching: matching);
 
 void main() {
+  testWidgets('Energy explains the grant from the loaded policy and wallet cap',
+      (tester) async {
+    final store = _store();
+    await _pump(tester, store);
+    final fallback =
+        find.textContaining('Daily grants refill your energy up to 120.');
+    expect(fallback, findsOneWidget);
+    for (final grant in [20, 21, 20]) {
+      store.change(() {
+        store.limits = EnergyLimits.fromMap({
+          'daily_grant_energy': grant,
+          'daily_grant_interval_seconds': 86400,
+        });
+      });
+      // Let the Cubit deliver the new policy and the hero rebuild.
+      await tester.pumpAndSettle();
+      expect(find.textContaining('+$grant energy every 24 hours, up to 120.'),
+          findsOneWidget);
+      expect(fallback, findsNothing);
+    }
+    store.change(() => store.limits = const EnergyLimits());
+    await tester.pumpAndSettle();
+    expect(fallback, findsOneWidget);
+    expect(find.textContaining('+20 energy'), findsNothing);
+  });
+
   group('hero', () {
     testWidgets('accent card with the balance, the cap, the bar and the policy',
         (tester) async {
