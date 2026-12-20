@@ -38,7 +38,7 @@ enum EnergyTxKind {
   String get label {
     switch (this) {
       case EnergyTxKind.dailyGrant:
-        return 'Daily energy';
+        return 'Energy grant';
       case EnergyTxKind.convert:
         return 'Coins converted';
       case EnergyTxKind.spend:
@@ -235,6 +235,9 @@ class EnergyLimits extends Equatable {
   /// Every note-capacity tier in order, free tier first. The Server sends this; the
   /// constant here is only what a fresh install shows before the first load.
   final List<NoteLimitTier> noteLimitTiers;
+  static const maxIntervalSeconds = 10080 * 60;
+  final int coinToEnergy;
+  final String? policyVersion;
   final int syncStandardCost;
   final int syncInstantCost;
   final int syncStandardIntervalSeconds;
@@ -245,6 +248,8 @@ class EnergyLimits extends Equatable {
     this.noteLimitFree = 30,
     this.noteLimitCeiling = 100,
     this.noteLimitTiers = _defaultTiers,
+    this.coinToEnergy = 40,
+    this.policyVersion,
     this.syncStandardCost = 5,
     this.syncInstantCost = 10,
     this.syncStandardIntervalSeconds = 3600,
@@ -264,6 +269,8 @@ class EnergyLimits extends Equatable {
         noteLimitFree,
         noteLimitCeiling,
         noteLimitTiers,
+        coinToEnergy,
+        policyVersion,
         syncStandardCost,
         syncInstantCost,
         syncStandardIntervalSeconds,
@@ -277,20 +284,30 @@ class EnergyLimits extends Equatable {
     if (grant == null || grant <= 0 || seconds == null || seconds <= 0) {
       return 'Daily grants refill your energy up to $capacity.';
     }
-    final (count, unit) = switch (seconds) {
-      _ when seconds % 3600 == 0 => (seconds ~/ 3600, 'hour'),
-      _ when seconds % 60 == 0 => (seconds ~/ 60, 'minute'),
-      _ => (seconds, 'second'),
-    };
-    return '+$grant energy every $count $unit${count == 1 ? '' : 's'}, '
-        'up to $capacity.';
+    return '+$grant energy every ${_interval(seconds)}, up to $capacity.';
   }
 
-  /// The tier past [currentLimit], or null at the ceiling (or a limit that matches no tier).
+  String get standardInterval => _interval(syncStandardIntervalSeconds);
+
+  static String _interval(int seconds) {
+    if (seconds % 3600 == 0) {
+      final hours = seconds ~/ 3600;
+      return "$hours hour${hours == 1 ? '' : 's'}";
+    }
+    final minutes = seconds % 60 == 0;
+    final count = minutes ? seconds ~/ 60 : seconds;
+    final unit = minutes ? 'minute' : 'second';
+    return '$count $unit${count == 1 ? '' : 's'}';
+  }
+
+  /// A previously purchased limit need not appear in today's price list.
   NoteLimitTier? tierAfter(int currentLimit) {
-    final i = noteLimitTiers.indexWhere((t) => t.limit == currentLimit);
-    if (i < 0 || i + 1 >= noteLimitTiers.length) return null;
-    return noteLimitTiers[i + 1];
+    for (final tier in noteLimitTiers) {
+      if (tier.limit > currentLimit && tier.limit <= noteLimitCeiling) {
+        return tier;
+      }
+    }
+    return null;
   }
 
   /// The tier that grants exactly [limit], or null if nothing matches.
@@ -300,16 +317,12 @@ class EnergyLimits extends Equatable {
   }
 
   factory EnergyLimits.fromMap(Map<String, dynamic> m) {
-    int asInt(String key, int fallback) {
-      final v = m[key];
-      return v is num ? v.toInt() : fallback;
-    }
-
-    int? positiveInt(String key) {
+    int? positiveInt(String key, int max) {
       final value = m[key];
-      return value is int && value > 0 ? value : null;
+      return value is int && value > 0 && value <= max ? value : null;
     }
 
+    final version = m['policy_version'];
     const d = EnergyLimits();
     final rawTiers = m['note_limit_tiers'];
     final tiers = rawTiers is List
@@ -319,16 +332,21 @@ class EnergyLimits extends Equatable {
             .toList()
         : const <NoteLimitTier>[];
 
+    final available = tiers.isEmpty ? d.noteLimitTiers : tiers;
+    final ceiling = positiveInt('note_limit_ceiling', 1000) ?? available.last.limit;
     return EnergyLimits(
-      noteLimitFree: asInt('note_limit_free', d.noteLimitFree),
-      noteLimitCeiling: asInt('note_limit_ceiling', d.noteLimitCeiling),
-      noteLimitTiers: tiers.isEmpty ? d.noteLimitTiers : tiers,
-      syncStandardCost: asInt('sync_standard_cost', d.syncStandardCost),
-      syncInstantCost: asInt('sync_instant_cost', d.syncInstantCost),
-      syncStandardIntervalSeconds: asInt(
-          'sync_standard_interval_seconds', d.syncStandardIntervalSeconds),
-      dailyGrantEnergy: positiveInt('daily_grant_energy'),
-      dailyGrantIntervalSeconds: positiveInt('daily_grant_interval_seconds'),
+      noteLimitFree: positiveInt('note_limit_free', 1000) ?? d.noteLimitFree,
+      noteLimitCeiling: ceiling,
+      noteLimitTiers: available.where((t) => t.limit <= ceiling).toList(),
+      policyVersion: version is String && RegExp(r'^[0-9a-f]{16}$').hasMatch(version)
+          ? version : null,
+      coinToEnergy: positiveInt('coin_to_energy', 120) ?? d.coinToEnergy,
+      syncStandardCost: positiveInt('sync_standard_cost', 120) ?? d.syncStandardCost,
+      syncInstantCost: positiveInt('sync_instant_cost', 120) ?? d.syncInstantCost,
+      syncStandardIntervalSeconds: positiveInt(
+          'sync_standard_interval_seconds', maxIntervalSeconds) ?? d.syncStandardIntervalSeconds,
+      dailyGrantEnergy: positiveInt('daily_grant_energy', 120),
+      dailyGrantIntervalSeconds: positiveInt('daily_grant_interval_seconds', maxIntervalSeconds),
     );
   }
 }

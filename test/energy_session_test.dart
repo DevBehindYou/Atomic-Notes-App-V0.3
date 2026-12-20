@@ -22,7 +22,7 @@ class WalletApi implements ApiClient {
     return request.future;
   }
   @override
-  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit) {
+  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit, {String? policyVersion}) {
     purchase = Completer<Map<String, dynamic>>();
     return purchase!.future;
   }

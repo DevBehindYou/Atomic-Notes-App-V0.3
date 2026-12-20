@@ -93,6 +93,16 @@ class _EnergyViewState extends State<_EnergyView> {
 
   // ---- actions ----------------------------------------------------------
 
+  bool _quoteCurrent(EnergyState quote) {
+    final current = _cubit.state;
+    if (quote.limits == current.limits && quote.wallet == current.wallet &&
+        quote.hasLoaded == current.hasLoaded) {
+      return true;
+    }
+    _say('Your balance or prices changed. Review them and try again.', 3000);
+    return false;
+  }
+
   Future<void> _convert() async {
     final now = _cubit.state;
     final maxCoins = now.coins;
@@ -104,17 +114,19 @@ class _EnergyViewState extends State<_EnergyView> {
       context: context,
       builder: (ctx) => _ConvertSheet(
         maxCoins: maxCoins,
+        coinToEnergy: now.limits.coinToEnergy,
         energy: now.energy,
         energyCap: now.energyCap,
       ),
     );
     if (chosen == null || chosen <= 0 || !mounted) return;
+    if (!_quoteCurrent(now)) return;
     final err = await _cubit.convertCoins(chosen);
     if (!mounted) return;
     _say(
       err ??
           'Converted $chosen coin${chosen == 1 ? '' : 's'} to '
-              '${chosen * EnergyService.coinToEnergy} energy.',
+              '${chosen * now.limits.coinToEnergy} energy.',
       2500,
     );
   }
@@ -149,6 +161,7 @@ class _EnergyViewState extends State<_EnergyView> {
       ],
     );
     if (confirmed != true || !mounted) return;
+    if (!_quoteCurrent(now)) return;
     final err = await cubit.upgradeNoteLimit();
     if (!mounted) return;
     _say(err ?? "You're ${tier.name} now — you can keep ${tier.limit} notes.",
@@ -303,7 +316,7 @@ class _EnergyViewState extends State<_EnergyView> {
                           .copyWith(color: c.textPrimary),
                     ),
                     Text(
-                      '1 coin = ${EnergyService.coinToEnergy} energy',
+                      '1 coin = ${state.limits.coinToEnergy} energy',
                       style:
                           AtomicType.bodySmall.copyWith(color: c.textSecondary),
                     ),
@@ -367,7 +380,9 @@ class _EnergyViewState extends State<_EnergyView> {
         _TierRow(tiers: l.noteLimitTiers, limit: limit, next: next),
         const SizedBox(height: AtomicSpace.x3),
         Text(
-          next == null
+          limit > l.noteLimitCeiling
+              ? 'You keep your $limit notes. The current ceiling is ${l.noteLimitCeiling}.'
+              : next == null
               ? 'This is the most notes an account can hold.'
               : 'Become ${next.name} for ${next.costCoins} coins to hold '
                   '${next.limit} notes.',
@@ -546,7 +561,7 @@ class _EnergyViewState extends State<_EnergyView> {
       else if (all.isEmpty)
         Entrance(
             index: block,
-            child: note('No transactions yet. Daily energy and conversions '
+            child: note('No transactions yet. Energy grants and conversions '
                 'will show up here.'))
       else ...[
         AtomicCard(
@@ -699,8 +714,8 @@ class _EnergyHero extends StatelessWidget {
           const SizedBox(height: AtomicSpace.x4),
           Text(
             '${l.dailyGrantDescription(cap)} Each automatic upload batch '
-            'costs ${l.syncStandardCost} energy; the hourly window is shared '
-            'across your account. Each instant upload batch costs '
+            'costs ${l.syncStandardCost} energy. Your account gets one automatic '
+            'upload every ${l.standardInterval}. Each instant upload batch costs '
             '${l.syncInstantCost}. Large syncs can use multiple batches. '
             'Receive-only sync is free. Local notes are always free.',
             style: AtomicType.bodySmall.copyWith(color: on),
@@ -722,10 +737,12 @@ class _TierRow extends StatelessWidget {
   final int limit;
   final NoteLimitTier? next;
 
-  /// The asset name for a tier's particle icon: the tier names are already
-  /// exactly the SVG file names (`assets/Atomic Icons/*/tachyon.svg` etc.),
-  /// lowercased.
-  static String _icon(String tierName) => tierName.toLowerCase();
+  // Server tier names need not correspond to bundled artwork.
+  static String _icon(String tierName) {
+    const particles = {'tachyon', 'antimatter', 'monopole', 'strangelet'};
+    final name = tierName.toLowerCase();
+    return particles.contains(name) ? name : 'atom';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -993,10 +1010,12 @@ class _CoinStoreSheet extends StatelessWidget {
 /// conversion after it returns.
 class _ConvertSheet extends StatefulWidget {
   final int maxCoins;
+  final int coinToEnergy;
   final int energy;
   final int energyCap;
   const _ConvertSheet({
     required this.maxCoins,
+    required this.coinToEnergy,
     required this.energy,
     required this.energyCap,
   });
@@ -1008,7 +1027,7 @@ class _ConvertSheet extends StatefulWidget {
 class _ConvertSheetState extends State<_ConvertSheet> {
   int _amount = 1;
 
-  int get _gain => _amount * EnergyService.coinToEnergy;
+  int get _gain => _amount * widget.coinToEnergy;
   bool get _overflows => widget.energy + _gain > widget.energyCap;
 
   @override

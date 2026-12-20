@@ -53,7 +53,7 @@ class FakeEnergyStore extends ChangeNotifier implements EnergyStore {
     converted.add(coins);
     wallet = Wallet(
       coins: wallet.coins - coins,
-      energy: wallet.energy + coins * 40,
+      energy: wallet.energy + coins * limits.coinToEnergy,
       energyCap: wallet.energyCap,
       lastDailyGrantAt: wallet.lastDailyGrantAt,
       noteLimit: wallet.noteLimit,

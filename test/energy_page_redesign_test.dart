@@ -336,7 +336,7 @@ void main() {
       await _pump(tester, _store());
 
       expect(find.text('45 coins'), findsOneWidget);
-      expect(find.text('1 coin = ${EnergyService.coinToEnergy} energy'),
+      expect(find.text('1 coin = 40 energy'),
           findsOneWidget);
       final get = tester
           .widget<AtomicButton>(find.byKey(const ValueKey('energy-get-coins')));
@@ -732,7 +732,7 @@ void main() {
       await _pump(tester, _store(history: const []));
       await _reveal(tester, find.byKey(const ValueKey('energy-activity-note')));
       expect(
-          find.text('No transactions yet. Daily energy and conversions will '
+          find.text('No transactions yet. Energy grants and conversions will '
               'show up here.'),
           findsOneWidget);
     });
