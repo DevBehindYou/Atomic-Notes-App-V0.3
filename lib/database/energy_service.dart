@@ -24,14 +24,6 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   factory EnergyService.forTest(ApiClient api) => EnergyService._(api);
   static final EnergyService instance = EnergyService._();
 
-  // Economy constants, mirrored from the server so the UI can explain them.
-  // The server is authoritative; these are for display/estimation only.
-  static const int coinToEnergy = 40; // 1 coin -> 40 energy
-  // Note: the full capacity (120) is per-user and read from the wallet via the
-  // `energyCap` instance getter below — no static constant, to avoid shadowing.
-  static const int syncStandardCost = 5; // automatic sync, once an hour
-  static const int syncInstantCost = 10;
-
   final ApiClient _api;
   int _generation = 0;
   int _refreshRequest = 0;
@@ -45,13 +37,14 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   String? _boundUser;
 
   @override
-  Wallet get wallet => _wallet;
+  Wallet get wallet => _foreignOwner ? Wallet.empty : _wallet;
+  bool get _foreignOwner => _boundUser != null && _boundUser != _uid;
 
   /// The prices and ceilings the Server enforces.
   @override
-  EnergyLimits get limits => _limits;
+  EnergyLimits get limits => _foreignOwner ? const EnergyLimits() : _limits;
   @override
-  List<EnergyTx> get history => _history;
+  List<EnergyTx> get history => _foreignOwner ? const [] : _history;
   @override
   bool get loading => _loading;
   @override
@@ -59,15 +52,15 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   @override
   bool get hasLoaded => _boundUser != null && _boundUser == _uid;
 
-  int get coins => _wallet.coins;
-  int get energy => _wallet.energy;
-  int get energyCap => _wallet.energyCap;
+  int get coins => wallet.coins;
+  int get energy => wallet.energy;
+  int get energyCap => wallet.energyCap;
 
   /// How many notes the account may hold, as the Server reports it.
-  int get noteLimit => _wallet.noteLimit;
+  int get noteLimit => wallet.noteLimit;
 
   /// The tier the next purchase reaches, or null at the ceiling.
-  NoteLimitTier? get nextTier => _limits.tierAfter(noteLimit);
+  NoteLimitTier? get nextTier => limits.tierAfter(noteLimit);
 
   /// A further tier can be bought.
   bool get canRaiseNoteLimit => nextTier != null;
@@ -109,6 +102,7 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
     // policy through offline retries only while they belong to this account.
     if (_boundUser != null && uid != _boundUser) clear();
     if (uid == null) return;
+    if (_boundUser == null) NoteQuota.bindOwner(uid);
     final generation = _generation;
     final revision = _api.sessionRevision;
     final request = ++_refreshRequest;
@@ -139,7 +133,7 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   bool _loadingBatches = false;
   @override
   Future<String?> loadMoreCoinBatches() async {
-    final details = _wallet.coinDetails;
+    final details = wallet.coinDetails;
     if (_loadingBatches || details?.nextCursor == null) return null;
     final uid = _uid, revision = _api.sessionRevision, generation = _generation;
     final refreshRequest = _refreshRequest;
@@ -181,14 +175,15 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
     final generation = _generation;
     bool current() => uid == _uid && revision == _api.sessionRevision && generation == _generation;
     if (uid == null) return 'You are signed out.';
+    if (_foreignOwner) return 'Your session changed. Please retry.';
     try {
-      await _api.energyConvert(coins);
+      await _api.energyConvert(coins, policyVersion: limits.policyVersion);
       if (!current()) return 'Your session changed. Please retry.';
       await refresh();
       return null;
     } catch (e) {
       if (!current()) return 'Your session changed. Please retry.';
-      return _friendly(e);
+      return _purchaseError(e);
     }
   }
 
@@ -201,9 +196,10 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
     final generation = _generation;
     bool current() => uid == _uid && revision == _api.sessionRevision && generation == _generation;
     if (uid == null) return 'You are signed out.';
+    if (_foreignOwner) return 'Your session changed. Please retry.';
     if (!canRaiseNoteLimit) return 'You already have the most notes possible.';
     try {
-      final state = await _api.upgradeNoteLimit(noteLimit);
+      final state = await _api.upgradeNoteLimit(noteLimit, policyVersion: limits.policyVersion);
       if (!current()) return 'Your session changed. Please retry.';
       _adopt(state);
       notifyListeners();
@@ -216,8 +212,16 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
         await refresh();
         return 'Your note limit changed. Check it and try again.';
       }
-      return _friendly(e);
+      return _purchaseError(e);
     }
+  }
+
+  Future<String> _purchaseError(Object e) async {
+    if (e is ApiException && e.statusCode == 409 && e.code == 'policy_version_changed') {
+      await refresh();
+      return 'Prices changed. Review the latest rates before trying again.';
+    }
+    return _friendly(e);
   }
 
   /// Takes the wallet and limits from a Server response and keeps the note
@@ -225,9 +229,13 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   void _adopt(Map<String, dynamic> state) {
     final wallet = state['wallet'];
     if (wallet is Map) {
-      _wallet = Wallet.fromMap({...Map<String, dynamic>.from(wallet), 'coin_details': state['coin_details']});
+      _wallet = Wallet.fromMap({
+        'note_limit': NoteQuota.limitFor(_uid),
+        ...Map<String, dynamic>.from(wallet),
+        'coin_details': state['coin_details'],
+      });
       _boundUser = _uid;
-      unawaited(NoteQuota.setLimit(_wallet.noteLimit));
+      unawaited(NoteQuota.setLimit(_wallet.noteLimit, owner: _boundUser));
     }
     // Only quote a rate with its owner's wallet. Older responses can omit
     // the grant fields or the entire limits object after a rollback.

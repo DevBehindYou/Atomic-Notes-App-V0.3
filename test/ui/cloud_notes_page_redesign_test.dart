@@ -624,7 +624,8 @@ void main() {
 
       // A new policy from the Server reaches the open page.
       energy.limits =
-          const EnergyLimits(syncInstantCost: 15, syncStandardCost: 7);
+          const EnergyLimits(syncInstantCost: 15, syncStandardCost: 7,
+              syncStandardIntervalSeconds: 604800);
       await energy.refresh();
       await tester.pumpAndSettle();
       expect(_button(tester, _sync).label,
@@ -635,6 +636,7 @@ void main() {
           find.textContaining('Standard uploads cost 7 energy per charged '
               'upload batch'),
           findsOneWidget);
+      expect(find.textContaining('every 168 hours'), findsOneWidget);
       expect(find.textContaining('12 energy'), findsNothing);
       expect(source.syncCalls, 0);
       expect(source.markAllCalls, 0);

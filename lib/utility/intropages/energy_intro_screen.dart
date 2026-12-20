@@ -60,7 +60,7 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
         ),
         eyebrow: 'Atomic Coins',
         title: 'Coins top up\nyour energy.',
-        body: '1 Atomic Coin converts to ${EnergyService.coinToEnergy} '
+        body: '1 Atomic Coin converts to ${limits.coinToEnergy} '
             'energy, and new accounts start with 5 coins. Convert whenever '
             'you like from the Atomic Energy screen.',
       ),
@@ -74,8 +74,8 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
         body: 'Charges apply per upload batch of up to 50 changed notes, '
             'limited by size. Each instant batch costs '
             '${limits.syncInstantCost} energy; each automatic batch costs '
-            '${limits.syncStandardCost}, with an hourly window shared across '
-            'your account. Large instant syncs can cost more than '
+            '${limits.syncStandardCost}, with one upload every '
+            '${limits.standardInterval} across your account. Large instant syncs can cost more than '
             '${limits.syncInstantCost}. Receive-only sync is free. Changes '
             'waiting to upload stay on this device.',
       ),

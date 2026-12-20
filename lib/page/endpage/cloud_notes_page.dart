@@ -366,7 +366,7 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
                                     'changes, subject to the size limit. Larger uploads can cost more. '
                                     'With nothing to upload, sync is free. Standard uploads cost '
                                     '${limits.syncStandardCost} energy per charged upload batch, with one '
-                                    'standard upload window per account per hour.',
+                                    'standard upload window per account every ${limits.standardInterval}.',
                                     style: AtomicType.bodySmall
                                         .copyWith(color: c.textSecondary),
                                   ),

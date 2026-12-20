@@ -400,7 +400,7 @@ class ApiClient {
   bool _converting = false;
 
   /// Save before sending. An ambiguous response survives process restart and account switching.
-  Future<void> energyConvert(int coins) async {
+  Future<void> energyConvert(int coins, {String? policyVersion}) async {
     if (_converting) throw ApiException('coin_conversion_busy', 409);
     final user = currentUserId;
     final revision = sessionRevision;
@@ -414,6 +414,8 @@ class ApiClient {
       final saved = await _storage.read(key: key);
       final pending = saved == null ? <String, dynamic>{
         'coins': coins, 'request_id': newId(),
+        // Replays keep the original quote, including an absent legacy version.
+        if (policyVersion != null) 'policy_version': policyVersion,
       } : Map<String, dynamic>.from(jsonDecode(saved) as Map);
       if (pending['coins'] != coins) {
         throw ApiException('coin_conversion_pending_${pending['coins']}', 409);
@@ -424,7 +426,8 @@ class ApiClient {
         await _request('POST', '/energy/convert', body: pending);
       } on ApiException catch (e) {
         // Only explicit no-write refusals clear the request. Timeouts/5xx/401/unknown outcomes retain it.
-        if (['insufficient_coins', 'energy_cap_exceeded', 'invalid_amount'].contains(e.code)) {
+        if ((e.statusCode == 409 && e.code == 'policy_version_changed') ||
+            ['insufficient_coins', 'energy_cap_exceeded', 'invalid_amount'].contains(e.code)) {
           await _queueStorage(() => _storage.delete(key: key));
         }
         rethrow;
@@ -436,8 +439,11 @@ class ApiClient {
   }
   Future<Map<String, dynamic>> coinBatches({String? cursor}) async =>
     await _request('GET', '/energy/coins', query: cursor == null ? null : {'cursor': cursor}) as Map<String, dynamic>;
-  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit) async =>
-    await _request('POST', '/energy/note-limit', body: {'from_limit': fromLimit}) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit, {String? policyVersion}) async =>
+    await _request('POST', '/energy/note-limit', body: {
+      'from_limit': fromLimit,
+      if (policyVersion != null) 'policy_version': policyVersion,
+    }) as Map<String, dynamic>;
   Future<List<Map<String, dynamic>>> notificationsFeed({String? appVersion}) async {
     final data = await _request('GET', '/notifications',
       query: appVersion == null ? null : {'app_version': appVersion}) as Map;

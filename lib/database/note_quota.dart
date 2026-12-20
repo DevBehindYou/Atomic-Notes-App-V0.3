@@ -1,3 +1,4 @@
+import 'package:atomic_notes/api/atomic_notes_api.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
 
@@ -19,7 +20,7 @@ class NoteQuota {
   static Box? _box;
 
   /// The value in use, kept in memory as well as in the box.
-  static int? _memory;
+  static String? _owner;
 
   /// The current limit, announced whenever it changes so a screen that shows
   /// `3 / 30` moves to `3 / 40` at once instead of at the next restart.
@@ -27,27 +28,36 @@ class NoteQuota {
 
   static Future<void> init() async {
     _box = await Hive.openBox(boxName);
-    changes.value = limit;
+    bindOwner(ApiClient.instance.currentUserId);
   }
 
-  /// Current cap. Counts notes and to-dos together — a checklist is a note.
-  static int get limit {
-    final memory = _memory;
-    if (memory != null && memory > 0) return memory;
-    final v = _box?.get(_limitKey);
-    return v is int && v > 0 ? v : freeLimit;
+  /// Old untagged values cannot prove account ownership. Only a fresh wallet
+  /// may replace them. This never removes or limits edits to existing notes.
+  static void bindOwner(String? owner) {
+    _owner = owner;
+    final saved = _box?.get(_limitKey);
+    final value = owner != null && saved is Map && saved['owner'] == owner
+        ? saved['limit'] : null;
+    changes.value = value is int && value > 0 ? value : freeLimit;
   }
 
-  /// Records the limit the Server reported.
-  static Future<void> setLimit(int value) async {
-    _memory = value;
+  static int get limit => changes.value;
+
+  static int limitFor(String? owner) => owner == _owner ? limit : freeLimit;
+
+  /// Persist the owner and capacity atomically, never an unowned quota.
+  static Future<void> setLimit(int value, {String? owner}) async {
+    if (value <= 0) return;
+    _owner = owner;
     changes.value = value;
-    await _box?.put(_limitKey, value);
+    if (owner != null) {
+      await _box?.put(_limitKey, {'owner': owner, 'limit': value});
+    }
   }
 
   /// Back to the free tier, for example when the account signs out.
   static Future<void> reset() async {
-    _memory = null;
+    _owner = null;
     changes.value = freeLimit;
     await _box?.delete(_limitKey);
   }
