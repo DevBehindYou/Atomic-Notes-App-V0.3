@@ -4,6 +4,7 @@ import 'package:atomic_notes/database/energy_service.dart';
 import 'package:atomic_notes/database/energy_store.dart';
 import 'package:atomic_notes/database/notes_repository.dart';
 import 'package:atomic_notes/database/notes_source.dart';
+import 'package:atomic_notes/page/endpage/energy_rewards_page.dart';
 import 'package:atomic_notes/state/energy/energy_cubit.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
@@ -32,8 +33,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// policy in the state, never from constants here.
 class EnergyPage extends StatelessWidget {
   /// [store] and [notes] are only given by tests; the app uses the real ones.
-  const EnergyPage({super.key, this.store, this.notes});
+  const EnergyPage({super.key, this.store, this.notes, this.api});
 
+  final ApiClient? api;
   final EnergyStore? store;
   final NotesSource? notes;
 
@@ -47,7 +49,7 @@ class EnergyPage extends StatelessWidget {
         store: store ?? EnergyService.instance,
         notes: notes ?? NotesRepository.instance,
       )..refresh(),
-      child: const _EnergyView(),
+      child: _EnergyView(api: api, store: store),
     );
   }
 }
@@ -70,7 +72,9 @@ extension _EnergyQuote on EnergyState {
 }
 
 class _EnergyView extends StatefulWidget {
-  const _EnergyView();
+  const _EnergyView({this.api, this.store});
+  final ApiClient? api;
+  final EnergyStore? store;
 
   @override
   State<_EnergyView> createState() => _EnergyViewState();
@@ -109,6 +113,15 @@ class _EnergyViewState extends State<_EnergyView> {
       AtomicSnackBar(text: text, millis: millis).show(context);
 
   // ---- actions ----------------------------------------------------------
+
+  void _openRewards() {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final page = EnergyRewardsPage(
+      api: widget.api ?? ApiClient.instance,
+      store: widget.store ?? EnergyService.instance,
+    );
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
 
   bool _quoteCurrent(EnergyState quote) {
     if (quote.matchesQuote(_cubit.state)) return true;
@@ -378,6 +391,12 @@ class _EnergyViewState extends State<_EnergyView> {
             label: 'Retry unconfirmed conversion',
             icon: AtomicIcons.refresh,
             onPressed: _retryConversion,
+          ),
+          AtomicButton.text(
+            key: const ValueKey('energy-rewards'),
+            label: 'View rewards',
+            icon: AtomicIcons.coin,
+            onPressed: _openRewards,
           ),
         ],
       ),
