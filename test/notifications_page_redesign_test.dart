@@ -8,8 +8,10 @@ import 'package:atomic_notes/page/endpage/notifications_page.dart';
 import 'package:atomic_notes/state/notifications/notifications_cubit.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
+import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/feedback/progress.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,18 +25,24 @@ AppNotification _n(
   String? action,
   String? actionUrl,
   String? subject,
+  String? description,
+  String? icon,
+  String? language,
+  String? actionStyle,
   Duration age = const Duration(minutes: 5),
 }) =>
     AppNotification(
       id: id,
       type: 'general',
       subject: subject ?? 'Subject $id',
-      description: 'Body $id',
+      description: description ?? 'Body $id',
       priority: priority,
       status: 'active',
       action: action,
       actionUrl: actionUrl,
-      icon: null,
+      icon: icon,
+      language: language,
+      actionStyle: actionStyle,
       createdAt: _now.subtract(age),
       expiresAt: null,
       isRead: read,
@@ -96,6 +104,7 @@ Future<(_Feed, _Routes)> _open(
   ThemeData? theme,
   Size size = const Size(400, 860),
   double textScale = 1,
+  TextDirection? direction,
   bool disableAnimations = false,
   ValueNotifier<bool>? reducedMotion,
 }) async {
@@ -122,7 +131,9 @@ Future<(_Feed, _Routes)> _open(
                 textScaler: TextScaler.linear(textScale),
                 disableAnimations: reduced,
               ),
-              child: child!,
+              child: direction == null
+                  ? child!
+                  : Directionality(textDirection: direction, child: child!),
             );
         final preference = reducedMotion;
         return preference == null
@@ -143,6 +154,12 @@ Future<(_Feed, _Routes)> _open(
   await tester.pump();
   return (feed, routes);
 }
+
+RenderParagraph _paragraph(WidgetTester tester, String text) =>
+    tester.renderObject<RenderParagraph>(find.descendant(
+      of: find.text(text),
+      matching: find.byType(RichText),
+    ));
 
 void main() {
   group('relativeTime', () {
@@ -288,17 +305,91 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('an Energy action opens the Energy page and marks it read',
+    const noticeIcons = {
+      'info': AtomicIcons.infoCircle,
+      'update': AtomicIcons.refresh,
+      'security': AtomicIcons.shieldCheck,
+      'status': Icons.monitor_heart_outlined,
+      'energy': AtomicIcons.bolt,
+    };
+    for (final entry in noticeIcons.entries) {
+      testWidgets('renders the approved ${entry.key} icon', (tester) async {
+        await _open(tester, [_n('a', icon: entry.key)]);
+        expect(find.byIcon(entry.value), findsOneWidget);
+      });
+    }
+
+    testWidgets('a selected icon appears alongside the Critical alert mark',
         (tester) async {
-      final (feed, routes) = await _open(tester, [
-        _n('e', action: 'Open Energy', actionUrl: '/energypage'),
-      ]);
-      await tester.tap(find.text('Open Energy'));
-      await tester.pumpAndSettle();
-      expect(feed.calls, contains('read e'));
-      expect(routes.pushed.last, '/energypage');
-      expect(find.text('stub energy'), findsOneWidget);
+      await _open(tester, [_n('c', priority: 'critical', icon: 'security')]);
+      expect(find.byIcon(AtomicIcons.shieldCheck), findsOneWidget);
+      expect(find.byIcon(AtomicIcons.alertTriangle), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Unread, Critical, Subject c, ')),
+          findsOneWidget);
     });
+
+    testWidgets('legacy and unknown icons use the existing priority fallback',
+        (tester) async {
+      await _open(tester, [
+        _n('legacy'),
+        _n('unknown', icon: 'custom-icon'),
+        _n('critical', priority: 'critical', icon: 'custom-icon'),
+      ]);
+      for (final id in ['legacy', 'unknown', 'critical']) {
+        final icons = find.descendant(
+          of: find.byKey(ValueKey('notification-$id')),
+          matching: find.byType(Icon),
+        );
+        expect(tester.widgetList<Icon>(icons).map((icon) => icon.icon), [
+          if (id == 'critical') AtomicIcons.alertTriangle,
+          AtomicIcons.x,
+        ]);
+      }
+    });
+
+    for (final style in [null, 'future-style', 'button', 'link']) {
+      testWidgets('${style ?? 'legacy'} action opens Energy and marks it read',
+          (tester) async {
+        final isLink = style == 'link';
+        final actionLabel = isLink ? 'Go' : 'Open Energy';
+        final (feed, routes) = await _open(tester, [
+          _n('e',
+              action: actionLabel,
+              actionUrl: '/energypage',
+              actionStyle: style),
+        ]);
+        final action = find.text(actionLabel);
+        final button =
+            find.ancestor(of: action, matching: find.byType(AtomicButton));
+        if (isLink) {
+          expect(button, findsNothing);
+          expect(tester.widget<Text>(action).style!.decoration,
+              TextDecoration.underline);
+          final link = find.bySemanticsLabel(actionLabel);
+          expect(
+            tester.getSemantics(link),
+            isSemantics(
+              isLink: true,
+              isButton: false,
+              hasTapAction: true,
+              hasFocusAction: true,
+            ),
+          );
+          final bounds = tester.getRect(link);
+          expect(bounds.width, greaterThanOrEqualTo(48));
+          expect(bounds.height, greaterThanOrEqualTo(48));
+          await tester.tapAt(bounds.topLeft + const Offset(2, 2));
+        } else {
+          expect(tester.widget<AtomicButton>(button).variant,
+              AtomicButtonVariant.secondary);
+          await tester.tap(action);
+        }
+        await tester.pumpAndSettle();
+        expect(feed.calls.where((call) => call == 'read e'), hasLength(1));
+        expect(routes.pushed.last, '/energypage');
+        expect(find.text('stub energy'), findsOneWidget);
+      });
+    }
 
     testWidgets('an unknown action asks to update the app', (tester) async {
       final (feed, routes) = await _open(tester, [
@@ -324,6 +415,58 @@ void main() {
   });
 
   group('layout and accessibility', () {
+    testWidgets('Arabic notice text is RTL at 320 dp and 2.0 text',
+        (tester) async {
+      const subject = 'تنبيه مهم حول صيانة التطبيق';
+      const body = 'ستتم صيانة الخدمة يوم الجمعة في الساعة 8 مساءً.';
+      const action = 'اقرأ المزيد عن الجدول الزمني لصيانة التطبيق';
+      await _open(
+        tester,
+        [
+          _n('ar',
+              subject: subject,
+              description: body,
+              priority: 'critical',
+              language: 'ar',
+              icon: 'status',
+              action: action,
+              actionUrl: '/energypage',
+              actionStyle: 'link'),
+        ],
+        size: const Size(320, 700),
+        textScale: 2,
+      );
+      expect(_paragraph(tester, subject).textDirection, TextDirection.rtl);
+      expect(_paragraph(tester, body).textDirection, TextDirection.rtl);
+      expect(_paragraph(tester, '5 min ago').textDirection, TextDirection.ltr);
+      expect(_paragraph(tester, action).textDirection, TextDirection.rtl);
+      expect(find.byIcon(Icons.monitor_heart_outlined), findsOneWidget);
+      expect(find.byIcon(AtomicIcons.alertTriangle), findsOneWidget);
+      expect(find.byTooltip('Dismiss'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('known LTR tags override and legacy or unknown tags inherit',
+        (tester) async {
+      await _open(
+        tester,
+        [
+          _n('legacy', read: true),
+          _n('unknown', read: true, language: 'future-language'),
+          for (final tag in ['en', 'hi', 'ja'])
+            _n(tag, read: true, language: tag),
+        ],
+        direction: TextDirection.rtl,
+      );
+      for (final id in ['legacy', 'unknown', 'en', 'hi', 'ja']) {
+        final expected = id == 'legacy' || id == 'unknown'
+            ? TextDirection.rtl
+            : TextDirection.ltr;
+        expect(_paragraph(tester, 'Subject $id').textDirection, expected);
+        expect(_paragraph(tester, 'Body $id').textDirection, expected);
+      }
+    });
+
     for (final theme
         in {'light': AtomicTheme.light, 'dark': AtomicTheme.dark}.entries) {
       testWidgets('${theme.key}: 320 dp at 2.0 text has no overflow',

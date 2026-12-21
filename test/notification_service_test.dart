@@ -138,6 +138,44 @@ void main() {
     expect(n.copyWith(isRead: false).isRead, isFalse);
     expect(n.copyWith(isRead: false).subject, 'Subject x');
   });
+
+  test('presentation fields are optional in older or malformed feed rows', () {
+    final legacy = _row('legacy')..remove('icon');
+    final malformed = {
+      ...legacy,
+      'icon': 42,
+      'language': false,
+      'action_style': <String>[],
+    };
+    for (final row in [legacy, malformed]) {
+      final notice = AppNotification.fromMap(row);
+      expect(notice.icon, isNull);
+      expect(notice.language, isNull);
+      expect(notice.actionStyle, isNull);
+    }
+  });
+
+  test('copying read and dismiss state preserves presentation fields', () {
+    final row = {
+      ..._row('notice'),
+      'icon': 'security',
+      'language': 'ar',
+      'action_style': 'link',
+    };
+    final notice = AppNotification.fromMap(row);
+    final copy = notice.copyWith(isRead: true, dismissedAt: DateTime.utc(2026));
+    expect(
+      (copy.icon, copy.language, copy.actionStyle),
+      ('security', 'ar', 'link'),
+    );
+    expect(copy.isRead, isTrue);
+    expect(copy.dismissedAt, DateTime.utc(2026));
+    expect(AppNotification.fromMap({...row, 'language': 'ja'}), isNot(notice));
+    expect(
+      AppNotification.fromMap({...row, 'action_style': 'button'}),
+      isNot(notice),
+    );
+  });
 }
 
 class _SlowApi extends _FakeApi {

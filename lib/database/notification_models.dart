@@ -12,7 +12,9 @@ class AppNotification extends Equatable {
   final String status; // active | resolved | expired
   final String? action; // CTA label
   final String? actionUrl; // CTA destination
-  final String? icon; // category asset key
+  final String? icon; // presentation icon key
+  final String? language; // notice language tag
+  final String? actionStyle; // link | button
   final DateTime createdAt;
   final DateTime? expiresAt;
   final bool isRead;
@@ -38,6 +40,8 @@ class AppNotification extends Equatable {
     required this.isRead,
     required this.dismissedAt,
     required this.dismissible,
+    this.language,
+    this.actionStyle,
   });
 
   @override
@@ -51,6 +55,8 @@ class AppNotification extends Equatable {
         action,
         actionUrl,
         icon,
+        language,
+        actionStyle,
         createdAt,
         expiresAt,
         isRead,
@@ -58,7 +64,8 @@ class AppNotification extends Equatable {
         dismissible,
       ];
 
-  AppNotification copyWith({bool? isRead, DateTime? dismissedAt}) => AppNotification(
+  AppNotification copyWith({bool? isRead, DateTime? dismissedAt}) =>
+      AppNotification(
         id: id,
         type: type,
         subject: subject,
@@ -68,6 +75,8 @@ class AppNotification extends Equatable {
         action: action,
         actionUrl: actionUrl,
         icon: icon,
+        language: language,
+        actionStyle: actionStyle,
         createdAt: createdAt,
         expiresAt: expiresAt,
         isRead: isRead ?? this.isRead,
@@ -83,6 +92,8 @@ class AppNotification extends Equatable {
   factory AppNotification.fromMap(Map<String, dynamic> m) {
     DateTime? dt(dynamic v) =>
         v == null ? null : DateTime.tryParse('$v')?.toLocal();
+    String? optionalString(Object? value) => value is String ? value : null;
+
     return AppNotification(
       id: '${m['id']}',
       type: '${m['type']}',
@@ -92,7 +103,9 @@ class AppNotification extends Equatable {
       status: '${m['status'] ?? 'active'}',
       action: m['action'] as String?,
       actionUrl: m['action_url'] as String?,
-      icon: m['icon'] as String?,
+      icon: optionalString(m['icon']),
+      language: optionalString(m['language']),
+      actionStyle: optionalString(m['action_style']),
       createdAt: dt(m['created_at']) ?? DateTime.now(),
       expiresAt: dt(m['expires_at']),
       isRead: m['is_read'] == true,
