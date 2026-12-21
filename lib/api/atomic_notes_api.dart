@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:atomic_notes/api/energy_rewards.dart';
 import 'package:atomic_notes/api/logout_protocol.dart';
 import 'package:atomic_notes/api/logout_recovery.dart';
 import 'package:atomic_notes/api/push_acknowledgement.dart';
@@ -55,7 +56,9 @@ class ApiClient {
   String? _cachedUserId;
   String? _cachedUserEmail;
   String? _logoutCompletionAttempt;
-  int _sessionRevision = 0;
+  final _revision = ValueNotifier<int>(0);
+  ValueListenable<int> get sessionChanges => _revision;
+  int get _sessionRevision => _revision.value;
   int get sessionRevision => _sessionRevision;
   Future<void> _storageWrites = Future<void>.value();
   final StreamController<void> _sessionEndedController = StreamController<void>.broadcast();
@@ -72,7 +75,7 @@ class ApiClient {
     _cachedToken = await _storage.read(key: _tokenKey);
     _cachedUserId = await _storage.read(key: _userIdKey);
     _cachedUserEmail = await _storage.read(key: _userEmailKey);
-    _sessionRevision++;
+    _revision.value++;
     _logoutCompletionAttempt = null;
     final saved = await _storage.read(key: _logoutCompletionKey);
     if (saved != null && _cachedToken != null && _cachedUserId != null) {
@@ -162,7 +165,7 @@ class ApiClient {
     _cachedUserId = null;
     _cachedUserEmail = null;
     _logoutCompletionAttempt = null;
-    _sessionRevision++;
+    _revision.value++;
     final clearing = _queueStorage(() async {
       await _storage.delete(key: _tokenKey);
       await _storage.delete(key: _userIdKey);
@@ -178,7 +181,7 @@ class ApiClient {
     _cachedUserId = userId;
     _cachedUserEmail = email;
     _logoutCompletionAttempt = null;
-    _sessionRevision++;
+    _revision.value++;
     return _queueStorage(() async {
       await _storage.write(key: _tokenKey, value: token);
       await _storage.write(key: _userIdKey, value: userId);
@@ -437,6 +440,28 @@ class ApiClient {
       _converting = false;
     }
   }
+  Future<List<EnergyReward>> energyRewards() async {
+    if (!isSignedIn || currentUserId == null) throw ApiException('missing_token', 401);
+    return EnergyReward.parseList(
+      await _request('GET', '/energy/rewards', maxResponseBytes: 256 * 1024));
+  }
+
+  int? _claimRevision;
+  Future<RewardReceipt> claimEnergyReward(String rewardId) async {
+    if (!isSignedIn || currentUserId == null) throw ApiException('missing_token', 401);
+    final id = EnergyReward.validateId(rewardId);
+    final revision = sessionRevision;
+    if (_claimRevision == revision) throw ApiException('reward_claim_busy', 409);
+    _claimRevision = revision;
+    try {
+      final data = await _request('POST', '/energy/rewards/claim',
+        body: {'reward_id': id}, maxResponseBytes: 4096);
+      return RewardReceipt.parse(data, id);
+    } finally {
+      if (_claimRevision == revision) _claimRevision = null;
+    }
+  }
+
   Future<Map<String, dynamic>> coinBatches({String? cursor}) async =>
     await _request('GET', '/energy/coins', query: cursor == null ? null : {'cursor': cursor}) as Map<String, dynamic>;
   Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit, {String? policyVersion}) async =>
