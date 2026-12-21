@@ -7,8 +7,7 @@
 
 import 'package:equatable/equatable.dart';
 
-/// One kind of ledger entry. String values match the `kind` column check
-/// constraint in Postgres.
+/// The public kind codes in the Energy history response.
 enum EnergyTxKind {
   dailyGrant,
   convert,
@@ -43,10 +42,9 @@ enum EnergyTxKind {
         return 'Coins converted';
       case EnergyTxKind.spend:
         return 'Energy used';
-      case EnergyTxKind.purchase:
-        return 'Coins purchased';
       case EnergyTxKind.adminAdjust:
         return 'Adjustment';
+      case EnergyTxKind.purchase:
       case EnergyTxKind.unknown:
         return 'Transaction';
     }
@@ -89,14 +87,16 @@ class EnergyTx extends Equatable {
 
   factory EnergyTx.fromMap(Map<String, dynamic> m) {
     int asInt(dynamic v) => v is int ? v : int.tryParse('${v ?? 0}') ?? 0;
+    final kind = m['kind'];
+    final note = m['note'];
     return EnergyTx(
       id: '${m['id']}',
-      kind: EnergyTxKind.fromRaw(m['kind'] as String?),
+      kind: EnergyTxKind.fromRaw(kind is String ? kind : null),
       coinsDelta: asInt(m['coins_delta']),
       energyDelta: asInt(m['energy_delta']),
       resultingCoins: asInt(m['resulting_coins']),
       resultingEnergy: asInt(m['resulting_energy']),
-      note: m['note'] as String?,
+      note: note is String ? note : null,
       createdAt:
           DateTime.tryParse('${m['created_at']}')?.toLocal() ?? DateTime.now(),
     );

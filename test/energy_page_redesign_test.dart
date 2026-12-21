@@ -12,6 +12,7 @@ import 'package:atomic_notes/database/energy_service.dart';
 import 'package:atomic_notes/database/note_quota.dart';
 import 'package:atomic_notes/page/endpage/energy_page.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
+import 'package:atomic_notes/theme/atomic_icons.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
 import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/buttons/atomic_icon_button.dart';
@@ -790,6 +791,55 @@ void main() {
       expect(colour('−10 energy'), c.textSecondary);
       expect(colour('+40 energy'), c.accentText);
       expect(colour('−1 coins'), c.textSecondary);
+    });
+
+    testWidgets('history distinguishes legacy upgrades from ambiguous entries',
+        (tester) async {
+      final store = _store(history: [
+        _tx('upgrade', kind: EnergyTxKind.purchase, coins: -10, note: '   '),
+        _tx('positive', kind: EnergyTxKind.purchase, coins: 2),
+        _tx('mixed', kind: EnergyTxKind.purchase, coins: -1, energy: 4),
+        _tx('noted-upgrade',
+            kind: EnergyTxKind.purchase,
+            coins: -10,
+            note: 'Note limit 30 to 40 (Antimatter)'),
+        _tx('future', kind: EnergyTxKind.unknown, coins: 3),
+        _tx('reversal',
+            kind: EnergyTxKind.adminAdjust,
+            coins: -5,
+            note: 'Coin adjustment reversed by Atomic Notes'),
+      ]);
+      await _pump(tester, store);
+
+      Finder row(String id) => find.byKey(ValueKey('energy-tx-$id'));
+      for (final (id, title, delta, icon) in [
+        ('upgrade', 'Capacity upgrade', '−10 coins', AtomicIcons.coin),
+        ('positive', 'Transaction', '+2 coins', AtomicIcons.coin),
+        ('mixed', 'Transaction', '−1 coins', AtomicIcons.bolt),
+        (
+          'noted-upgrade',
+          'Note limit 30 to 40 (Antimatter)',
+          '−10 coins',
+          AtomicIcons.coin,
+        ),
+        ('future', 'Transaction', '+3 coins', AtomicIcons.coin),
+        (
+          'reversal',
+          'Coin adjustment reversed by Atomic Notes',
+          '−5 coins',
+          AtomicIcons.coin,
+        ),
+      ]) {
+        await _reveal(tester, row(id));
+        expect(find.descendant(of: row(id), matching: find.text(title)),
+            findsOneWidget);
+        expect(find.descendant(of: row(id), matching: find.text(delta)),
+            findsOneWidget);
+        expect(
+          find.descendant(of: row(id), matching: find.byIcon(icon)),
+          findsOneWidget,
+        );
+      }
     });
 
     testWidgets('Load more shows the next page', (tester) async {

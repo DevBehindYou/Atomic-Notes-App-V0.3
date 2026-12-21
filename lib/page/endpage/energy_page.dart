@@ -902,13 +902,17 @@ class _ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final coinKind =
-        tx.kind == EnergyTxKind.purchase || tx.kind == EnergyTxKind.convert;
-    // Prefer the specific note ("Instant sync", "Standard sync", "Daily
-    // energy grant", "Welcome gift…") over the generic kind label, so the
-    // user sees exactly where energy/coins went.
-    final description =
-        (tx.note != null && tx.note!.isNotEmpty) ? tx.note! : tx.kind.label;
+    final coinOnly = tx.coinsDelta != 0 && tx.energyDelta == 0;
+    final showCoinIcon = coinOnly || tx.kind == EnergyTxKind.convert;
+    // The Server's note can describe a more specific event than the kind.
+    final note = tx.note;
+    final description = switch (tx.kind) {
+      _ when note != null && note.trim().isNotEmpty => note,
+      // The legacy kind covers note capacity paid for with coins.
+      EnergyTxKind.purchase when coinOnly && tx.coinsDelta < 0 =>
+        'Capacity upgrade',
+      _ => tx.kind.label,
+    };
     final deltas = [
       if (tx.energyDelta != 0)
         (text: '${_signed(tx.energyDelta)} energy', credit: tx.energyDelta > 0),
@@ -930,7 +934,7 @@ class _ActivityRow extends StatelessWidget {
                   height: 32,
                   decoration: BoxDecoration(
                       color: c.surfaceInset, shape: BoxShape.circle),
-                  child: Icon(coinKind ? AtomicIcons.coin : AtomicIcons.bolt,
+                  child: Icon(showCoinIcon ? AtomicIcons.coin : AtomicIcons.bolt,
                       size: 18, color: c.textPrimary),
                 ),
                 const SizedBox(width: AtomicSpace.x3),

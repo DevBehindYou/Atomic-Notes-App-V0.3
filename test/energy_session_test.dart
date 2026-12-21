@@ -42,6 +42,43 @@ void main() {
   setUp(() async { await NoteQuota.reset(); api = WalletApi(); service = EnergyService.forTest(api); });
   tearDown(() async { service.dispose(); await NoteQuota.reset(); });
 
+  test('wallet history keeps valid rows alongside unfamiliar classification fields',
+      () async {
+    final pending = service.refresh();
+    api.requests.single.complete({
+      ...wallet(3, 40),
+      'history': [
+        {
+          'id': 'future',
+          'kind': 'new_coin_event',
+          'coins_delta': '2',
+          'note': 'Coin credit',
+        },
+        {'id': 'legacy', 'kind': 4, 'energy_delta': -2, 'note': null},
+        {'id': 'missing-kind', 'coins_delta': -3},
+        {'id': 'grant', 'kind': 'daily_grant', 'energy_delta': 20, 'note': 4},
+        {'id': 'upgrade', 'kind': 'purchase', 'coins_delta': -10},
+      ],
+    });
+    await pending;
+
+    expect(service.error, isNull);
+    expect(service.coins, 3);
+    expect(service.history.map((tx) => tx.id),
+        ['future', 'legacy', 'missing-kind', 'grant', 'upgrade']);
+    expect(service.history.map((tx) => tx.kind), [
+      EnergyTxKind.unknown,
+      EnergyTxKind.unknown,
+      EnergyTxKind.unknown,
+      EnergyTxKind.dailyGrant,
+      EnergyTxKind.purchase,
+    ]);
+    expect(service.history.first.coinsDelta, 2);
+    expect(service.history.first.note, 'Coin credit');
+    expect(service.history[1].energyDelta, -2);
+    expect(service.history[3].note, isNull);
+  });
+
   test('rate refreshes and downlevel responses replace the advertised grant',
       () async {
     for (final amount in [20, 21, 20, null]) {
