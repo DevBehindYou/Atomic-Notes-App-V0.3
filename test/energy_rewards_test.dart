@@ -17,6 +17,7 @@ import 'support/fake_notes_source.dart';
 
 const _id = '10000000-aaaa-4bbb-8ccc-000000000001';
 const _receiptId = '20000000-aaaa-4bbb-8ccc-000000000002';
+const _code = '0123456789abcdef0123456789abcdef';
 const _offer = {
   'id': _id,
   'kind': 'welcome',
@@ -60,8 +61,243 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
+Future<void> _enterCode(WidgetTester tester, [String input = _code]) async {
+  await tester.tap(find.text('Redeem code'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), input);
+  await tester.pump();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('redemption requires a canonical code, sign-in and an exact receipt',
+      () async {
+    var calls = 0;
+    final api = await _client((_) async {
+      calls++;
+      return _reply(_receipt);
+    });
+    for (final input in [
+      '',
+      'f' * 31,
+      'f' * 33,
+      '$_code\n',
+      _code.toUpperCase(),
+      _code.replaceFirst('0', 'g'),
+      _code.replaceFirst('0', '０'),
+      _code.replaceFirst('a', 'а'), // Cyrillic a
+    ]) {
+      await expectLater(api.redeemEnergyReward(input), throwsFormatException);
+    }
+    FlutterSecureStorage.setMockInitialValues({});
+    await api.init();
+    await expectLater(
+        api.redeemEnergyReward(_code),
+        throwsA(
+            isA<ApiException>().having((e) => e.statusCode, 'status', 401)));
+    expect(calls, 0);
+    for (final change in [
+      {'reward_id': _id.replaceFirst('4bbb', '1bbb')},
+      {'receipt_id': 'broken'},
+      {'coins': 0},
+      {'coins': 101},
+      {'coins': 1.5},
+      {'claimed_at': '2026-02-30T00:00:00Z'},
+      {'claimed_at': '2026-12-21T12:00:00'},
+      {'code': _code},
+    ]) {
+      expect(() => RewardReceipt.redemption({..._receipt, ...change}),
+          throwsFormatException);
+    }
+    for (final coins in [1, 100]) {
+      final receipt = RewardReceipt.redemption({..._receipt, 'coins': coins});
+      expect(receipt.rewardId, _id);
+      expect(receipt.coins, coins);
+    }
+  });
+
+  test(
+      'redemption rejects non-200 success and redacts server and client errors',
+      () async {
+    var calls = 0;
+    final api = await _client((_) async {
+      if (++calls == 1) return _reply(_receipt, 201);
+      if (calls == 2) return _reply({'error': _code}, 500);
+      throw http.ClientException(_code);
+    });
+    for (final status in [201, 500, 0]) {
+      await expectLater(
+          api.redeemEnergyReward(_code),
+          throwsA(isA<ApiException>()
+              .having((e) => e.statusCode, 'status', status)
+              .having((e) => e.toString(), 'message', isNot(contains(_code)))));
+    }
+  });
+
+  testWidgets('masked optional form validates locally and submits only once',
+      (tester) async {
+    final pending = Completer<http.Response>();
+    final posts = <http.Request>[];
+    final api = await _client((request) async {
+      if (request.method == 'GET') return _reply({'rewards': []});
+      posts.add(request);
+      return pending.future;
+    });
+    final store = FakeEnergyStore()..error = 'offline';
+    await _open(tester, api, store);
+    expect(find.byType(TextField), findsNothing);
+    await _enterCode(tester, 'g$_code');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.obscureText, isTrue);
+    expect(field.autofillHints, isNull);
+    expect(field.enableIMEPersonalizedLearning, isFalse);
+    expect(field.enableSuggestions, isFalse);
+    expect(field.autocorrect, isFalse);
+    expect(field.decoration!.labelText, 'Reward code');
+    await tester.tap(find.text('Redeem'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter 32'), findsOneWidget);
+    expect(posts, isEmpty);
+    await tester.enterText(
+        find.byType(TextField), ' 01234567-89ABCDEF 01234567-89abcdef ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Redeem'));
+    await tester.tap(find.text('Redeem'));
+    await tester.pump();
+    await expectLater(
+        api.claimEnergyReward(_id),
+        throwsA(isA<ApiException>()
+            .having((e) => e.code, 'code', 'reward_claim_busy')));
+    final post = posts.single;
+    expect(post.method, 'POST');
+    expect(post.url.toString(),
+        'https://fixture.invalid/api/energy/rewards/redeem');
+    expect(post.headers['Authorization'], 'Bearer fixture-a');
+    expect(jsonDecode(post.body), {'code': _code});
+    pending.complete(_reply(_receipt));
+    await tester.pumpAndSettle();
+    expect(field.controller!.text, isEmpty);
+    expect(find.text('Receipt $_receiptId'), findsOneWidget);
+    expect(find.textContaining('Refresh Atomic Energy'), findsOneWidget);
+    expect(store.refreshCalls, 1);
+  });
+
+  testWidgets('lost reply retries only the same code and never claims an offer',
+      (tester) async {
+    final posts = <http.Request>[];
+    final api = await _client((request) async {
+      if (request.method == 'GET') {
+        return _reply({
+          'rewards': [_offer]
+        });
+      }
+      posts.add(request);
+      if (posts.length == 1) throw http.ClientException('lost reply');
+      return _reply(_receipt);
+    });
+    final store = FakeEnergyStore();
+    await _open(tester, api, store);
+    await _enterCode(tester);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(store.refreshCalls, 0);
+    await tester.tap(find.text('Claim'));
+    await tester.pumpAndSettle();
+    expect(posts, hasLength(1));
+    await tester.tap(find.text('Retry redemption'));
+    await tester.pumpAndSettle();
+    expect(posts.map((r) => r.url.path),
+        List.filled(2, '/api/energy/rewards/redeem'));
+    expect(
+        posts.map((r) => r.body), List.filled(2, jsonEncode({'code': _code})));
+    expect(find.text('Receipt $_receiptId'), findsOneWidget);
+    expect(find.text('Claim'), findsNothing);
+    expect(store.refreshCalls, 1);
+  });
+
+  for (final (status, code, message) in [
+    (400, 'invalid_request', 'Check the reward code'),
+    (401, 'invalid_token', 'sign-in changed'),
+    (403, 'operation_denied', 'unavailable for this account'),
+    (403, 'owner_mismatch', 'unavailable for this account'),
+    (409, 'reward_unavailable', 'no longer available'),
+  ]) {
+    testWidgets('redemption refuses $code without fallback or retention',
+        (tester) async {
+      final paths = <String>[];
+      final api = await _client((request) async {
+        if (request.method == 'GET') {
+          return _reply({
+            'rewards': [_offer]
+          });
+        }
+        paths.add(request.url.path);
+        return _reply({'error': code, 'detail': _code}, status);
+      });
+      final store = FakeEnergyStore();
+      await _open(tester, api, store);
+      await _enterCode(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      await tester.tap(find.text('Redeem'));
+      await tester.pumpAndSettle();
+      expect(paths, ['/api/energy/rewards/redeem']);
+      expect(field.controller!.text, isEmpty);
+      expect(find.textContaining(_code), findsNothing);
+      expect(find.textContaining(message), findsOneWidget);
+      expect(find.text('Retry redemption'), findsNothing);
+      expect(find.textContaining('Receipt'), findsNothing);
+      expect(store.refreshCalls, 0);
+    });
+  }
+
+  testWidgets('cancel clears input and Back still refreshes a confirmed wallet',
+      (tester) async {
+    final pending = Completer<http.Response>();
+    final api = await _client((request) async =>
+        request.method == 'GET' ? _reply({'rewards': []}) : pending.future);
+    final store = FakeEnergyStore();
+    await _open(tester, api, store);
+    await _enterCode(tester);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(field.controller!.text, isEmpty);
+    await _enterCode(tester);
+    await tester.tap(find.text('Redeem'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(field.controller!.text, isEmpty);
+    pending.complete(_reply(_receipt));
+    await tester.pumpAndSettle();
+    expect(store.refreshCalls, 1);
+  });
+
+  for (final submit in [false, true]) {
+    testWidgets(
+        'session change clears code and rejects stale receipt (submitted $submit)',
+        (tester) async {
+      final pending = Completer<http.Response>();
+      final api = await _client((request) async =>
+          request.method == 'GET' ? _reply({'rewards': []}) : pending.future);
+      final store = FakeEnergyStore();
+      await _open(tester, api, store);
+      await _enterCode(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      if (submit) {
+        await tester.tap(find.text('Redeem'));
+        await tester.pump();
+      }
+      await api.init();
+      expect(field.controller!.text, isEmpty);
+      pending.complete(_reply(_receipt));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('sign-in changed'), findsOneWidget);
+      expect(find.textContaining('Receipt'), findsNothing);
+      expect(store.refreshCalls, 0);
+    });
+  }
 
   test('validates reward kinds, UUIDs, range, UTC dates and receipt binding',
       () {
