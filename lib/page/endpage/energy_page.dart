@@ -52,6 +52,23 @@ class EnergyPage extends StatelessWidget {
   }
 }
 
+const _quoteChanged =
+    'Your balance or prices changed. Review them and try again.';
+
+extension _EnergyQuote on EnergyState {
+  bool matchesQuote(EnergyState other) =>
+      limits == other.limits &&
+      wallet == other.wallet &&
+      hasLoaded == other.hasLoaded;
+
+  int get convertibleCoins {
+    final rate = limits.coinToEnergy;
+    if (!hasLoaded || coins <= 0 || rate <= 0 || energy >= energyCap) return 0;
+    final fits = (energyCap - energy) ~/ rate;
+    return fits < coins ? fits : coins;
+  }
+}
+
 class _EnergyView extends StatefulWidget {
   const _EnergyView();
 
@@ -94,34 +111,43 @@ class _EnergyViewState extends State<_EnergyView> {
   // ---- actions ----------------------------------------------------------
 
   bool _quoteCurrent(EnergyState quote) {
-    final current = _cubit.state;
-    if (quote.limits == current.limits && quote.wallet == current.wallet &&
-        quote.hasLoaded == current.hasLoaded) {
-      return true;
-    }
-    _say('Your balance or prices changed. Review them and try again.', 3000);
+    if (quote.matchesQuote(_cubit.state)) return true;
+    _say(_quoteChanged, 3000);
     return false;
   }
 
   Future<void> _convert() async {
-    final now = _cubit.state;
-    final maxCoins = now.coins;
-    if (maxCoins <= 0) {
+    final cubit = _cubit;
+    final now = cubit.state;
+    if (!now.hasLoaded) return;
+    if (now.coins <= 0) {
       _say('No Atomic Coins to convert yet.', 2000);
       return;
     }
     final chosen = await showAtomicSheet<int>(
       context: context,
-      builder: (ctx) => _ConvertSheet(
-        maxCoins: maxCoins,
-        coinToEnergy: now.limits.coinToEnergy,
-        energy: now.energy,
-        energyCap: now.energyCap,
+      builder: (_) => BlocBuilder<EnergyCubit, EnergyState>(
+        bloc: cubit,
+        builder: (context, state) {
+          if (now.matchesQuote(state)) return _ConvertSheet(quote: now);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(liveRegion: true, child: const Text(_quoteChanged)),
+              const SizedBox(height: AtomicSpace.x4),
+              AtomicButton.secondary(
+                label: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (chosen == null || chosen <= 0 || !mounted) return;
-    if (!_quoteCurrent(now)) return;
-    final err = await _cubit.convertCoins(chosen);
+    // The wallet may have changed between the last frame and the tap.
+    if (!_quoteCurrent(now) || chosen > cubit.state.convertibleCoins) return;
+    final err = await cubit.convertCoins(chosen);
     if (!mounted) return;
     _say(
       err ??
@@ -342,7 +368,7 @@ class _EnergyViewState extends State<_EnergyView> {
                 label: noCoins ? 'No coins to convert' : 'Convert',
                 icon: AtomicIcons.bolt,
                 onCard: true,
-                onPressed: noCoins ? null : _convert,
+                onPressed: noCoins || !state.hasLoaded ? null : _convert,
               ),
             ],
           ),
@@ -1009,30 +1035,32 @@ class _CoinStoreSheet extends StatelessWidget {
 /// Local state only; the service performs the (server-authoritative)
 /// conversion after it returns.
 class _ConvertSheet extends StatefulWidget {
-  final int maxCoins;
-  final int coinToEnergy;
-  final int energy;
-  final int energyCap;
-  const _ConvertSheet({
-    required this.maxCoins,
-    required this.coinToEnergy,
-    required this.energy,
-    required this.energyCap,
-  });
+  final EnergyState quote;
+  const _ConvertSheet({required this.quote});
 
   @override
   State<_ConvertSheet> createState() => _ConvertSheetState();
 }
 
 class _ConvertSheetState extends State<_ConvertSheet> {
-  int _amount = 1;
-
-  int get _gain => _amount * widget.coinToEnergy;
-  bool get _overflows => widget.energy + _gain > widget.energyCap;
+  late int _amount = widget.quote.convertibleCoins == 0 ? 0 : 1;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final quote = widget.quote;
+    final maxCoins = quote.convertibleCoins;
+    final rate = quote.limits.coinToEnergy;
+    final cap = quote.energyCap;
+    // Step and confirm against the amount shown, even on taps in one frame.
+    final amount = _amount;
+    final gain = amount * rate;
+    final remaining = quote.coins - amount;
+    final canConvert = amount > 0 && amount <= maxCoins;
+    final coins = '${quote.coins} coin${quote.coins == 1 ? '' : 's'}';
+    final availability = maxCoins == quote.coins
+        ? 'You can convert $coins.'
+        : 'You can convert up to $maxCoins of your $coins.';
     return Column(
       key: const ValueKey('energy-convert-sheet'),
       mainAxisSize: MainAxisSize.min,
@@ -1043,6 +1071,11 @@ class _ConvertSheetState extends State<_ConvertSheet> {
           child: Text('Convert coins',
               style: AtomicType.titleLarge.copyWith(color: c.textPrimary)),
         ),
+        const SizedBox(height: AtomicSpace.x2),
+        Text(
+          maxCoins == 0 ? '${quote.energy} of $cap energy · $coins' : availability,
+          style: AtomicType.bodySmall.copyWith(color: c.textSecondary),
+        ),
         const SizedBox(height: AtomicSpace.x6),
         Row(
           children: [
@@ -1052,21 +1085,23 @@ class _ConvertSheetState extends State<_ConvertSheet> {
               icon: Icons.remove,
               tooltip: 'Fewer coins',
               onCard: true,
-              onPressed: _amount > 1 ? () => setState(() => _amount--) : null,
+              onPressed: amount > 1
+                  ? () => setState(() => _amount = amount - 1)
+                  : null,
             ),
             Expanded(
               child: Semantics(
                 liveRegion: true,
-                label: '$_amount coin${_amount == 1 ? '' : 's'}',
+                label: '$amount coin${amount == 1 ? '' : 's'}',
                 child: ExcludeSemantics(
                   child: Column(
                     children: [
-                      Text('$_amount',
+                      Text('$amount',
                           key: const ValueKey('energy-convert-amount'),
                           textAlign: TextAlign.center,
                           style: AtomicType.numeric(AtomicType.display)
                               .copyWith(color: c.textPrimary)),
-                      Text('coins',
+                      Text(amount == 1 ? 'coin' : 'coins',
                           textAlign: TextAlign.center,
                           style: AtomicType.bodySmall
                               .copyWith(color: c.textSecondary)),
@@ -1080,29 +1115,36 @@ class _ConvertSheetState extends State<_ConvertSheet> {
               icon: AtomicIcons.plus,
               tooltip: 'More coins',
               onCard: true,
-              onPressed: _amount < widget.maxCoins
-                  ? () => setState(() => _amount++)
+              onPressed: amount < maxCoins
+                  ? () => setState(() => _amount = amount + 1)
                   : null,
             ),
           ],
         ),
         const SizedBox(height: AtomicSpace.x6),
-        Text('= $_gain energy',
+        Text(canConvert ? '= $gain energy' : '1 coin = $rate energy',
             textAlign: TextAlign.center,
             style: AtomicType.numeric(AtomicType.headlineMedium)
                 .copyWith(color: c.textPrimary)),
         const SizedBox(height: AtomicSpace.x1),
-        if (_overflows)
+        if (!canConvert)
           Text(
-            'That would overflow your ${widget.energyCap} cap. Use some '
-            'energy first or convert fewer coins.',
+            rate <= 0 || rate > cap
+                ? 'Conversion is unavailable at this rate.'
+                : 'Use ${quote.energy + rate - cap} energy before converting 1 coin.',
             textAlign: TextAlign.center,
             style: AtomicType.bodySmall.copyWith(color: c.dangerText),
           )
         else
-          Text('You have ${widget.maxCoins} coins.',
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Estimated balance · ${quote.energy + gain} of $cap energy · '
+              '$remaining coin${remaining == 1 ? '' : 's'}',
               textAlign: TextAlign.center,
-              style: AtomicType.bodySmall.copyWith(color: c.textSecondary)),
+              style: AtomicType.bodySmall.copyWith(color: c.textSecondary),
+            ),
+          ),
         const SizedBox(height: AtomicSpace.x6),
         AtomicButton.primary(
           key: const ValueKey('energy-convert-confirm'),
@@ -1110,8 +1152,7 @@ class _ConvertSheetState extends State<_ConvertSheet> {
           icon: AtomicIcons.bolt,
           size: AtomicButtonSize.large,
           expand: true,
-          onPressed:
-              _overflows ? null : () => Navigator.of(context).pop(_amount),
+          onPressed: canConvert ? () => Navigator.of(context).pop(amount) : null,
         ),
       ],
     );
