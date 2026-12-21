@@ -7,6 +7,7 @@ final _utc = RegExp(
 );
 
 final _invalidTitle = RegExp(r'[\p{Cc}\p{Cf}\u2028\u2029<>]', unicode: true);
+final _rewardCode = RegExp(r'^[0-9a-f]{32}$');
 
 String _id(Object? value) {
   if (value is! String || !_uuid.hasMatch(value)) {
@@ -42,6 +43,16 @@ class EnergyReward {
   final DateTime endsAt;
 
   static String validateId(String id) => _id(id);
+
+  static String normalizeCode(String input) =>
+      validateCode(input.replaceAll(RegExp(r'[\s-]'), '').toLowerCase());
+
+  static String validateCode(String code) {
+    if (code.length != 32 || !_rewardCode.hasMatch(code)) {
+      throw const FormatException('Invalid reward code');
+    }
+    return code;
+  }
 
   static List<EnergyReward> parseList(Object? data) {
     final rows = data is Map ? data['rewards'] : null;
@@ -82,6 +93,13 @@ class RewardReceipt {
   final String rewardId, receiptId;
   final int coins;
   final DateTime claimedAt;
+
+  factory RewardReceipt.redemption(Object? data) {
+    if (data is! Map || data.length != 4) {
+      throw const FormatException('Invalid redemption receipt');
+    }
+    return RewardReceipt.parse(data, _id(data['reward_id']));
+  }
 
   factory RewardReceipt.parse(Object? data, String requestedId) {
     if (data is! Map ||

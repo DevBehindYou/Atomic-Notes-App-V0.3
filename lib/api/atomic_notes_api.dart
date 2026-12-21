@@ -192,7 +192,8 @@ class ApiClient {
 
   Future<dynamic> _request(String method, String path, {Object? body,
       Map<String, String>? query, bool authenticated = true,
-      Duration? timeout, bool acceptSyncFailure = false, int? maxResponseBytes}) async {
+      Duration? timeout, bool acceptSyncFailure = false, int? maxResponseBytes,
+      int? expectedStatus}) async {
     final revision = _sessionRevision;
     final token = authenticated ? _cachedToken : null;
     if (authenticated && _logoutCompletionAttempt != null && path != '/notes/logout-attempt/complete') {
@@ -234,7 +235,12 @@ class ApiClient {
       }
       decoded = <String, dynamic>{};
     }
-    if (response.statusCode >= 200 && response.statusCode < 300) return decoded;
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (expectedStatus != null && response.statusCode != expectedStatus) {
+        throw ApiException('invalid_response', response.statusCode);
+      }
+      return decoded;
+    }
     final code = decoded is Map && decoded['error'] is String
         ? decoded['error'] as String : 'http_${response.statusCode}';
     if (response.statusCode == 401 && code != 'missing_token' && token != null && _logoutCompletionAttempt == null) {
@@ -447,20 +453,44 @@ class ApiClient {
   }
 
   int? _claimRevision;
-  Future<RewardReceipt> claimEnergyReward(String rewardId) async {
+  Future<RewardReceipt> _submitReward(Future<RewardReceipt> Function() submit) async {
     if (!isSignedIn || currentUserId == null) throw ApiException('missing_token', 401);
-    final id = EnergyReward.validateId(rewardId);
     final revision = sessionRevision;
     if (_claimRevision == revision) throw ApiException('reward_claim_busy', 409);
     _claimRevision = revision;
     try {
-      final data = await _request('POST', '/energy/rewards/claim',
-        body: {'reward_id': id}, maxResponseBytes: 4096);
-      return RewardReceipt.parse(data, id);
+      return await submit();
     } finally {
       if (_claimRevision == revision) _claimRevision = null;
     }
   }
+
+  Future<RewardReceipt> claimEnergyReward(String rewardId) => _submitReward(() async {
+    final id = EnergyReward.validateId(rewardId);
+    final data = await _request('POST', '/energy/rewards/claim',
+      body: {'reward_id': id}, maxResponseBytes: 4096);
+    return RewardReceipt.parse(data, id);
+  });
+
+  Future<RewardReceipt> redeemEnergyReward(String code) => _submitReward(() async {
+    EnergyReward.validateCode(code);
+    late final Object? data;
+    try {
+      data = await _request('POST', '/energy/rewards/redeem',
+        body: {'code': code}, maxResponseBytes: 4096, expectedStatus: 200);
+    } on ApiException catch (error) {
+      // Never propagate arbitrary server text that may echo the submitted code.
+      if (const {'invalid_request', 'invalid_token', 'operation_denied',
+        'owner_mismatch', 'reward_unavailable', 'session_changed',
+        'logout_completion_pending', 'invalid_response'}.contains(error.code)) {
+        rethrow;
+      }
+      throw ApiException('redemption_failed', error.statusCode);
+    } on Exception {
+      throw ApiException('redemption_failed', 0);
+    }
+    return RewardReceipt.redemption(data);
+  });
 
   Future<Map<String, dynamic>> coinBatches({String? cursor}) async =>
     await _request('GET', '/energy/coins', query: cursor == null ? null : {'cursor': cursor}) as Map<String, dynamic>;
