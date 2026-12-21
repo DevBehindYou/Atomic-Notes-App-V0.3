@@ -211,7 +211,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 /// title, body, relative time and an optional action. A tap on the card marks
 /// it read; the dismiss button and the action keep their own taps. A pinned
 /// notification (admin-set) shows a pin instead of the dismiss button, and a
-/// critical one keeps its alert mark.
+/// critical one keeps its alert mark alongside any selected icon.
 class _NotificationCard extends StatelessWidget {
   const _NotificationCard({
     super.key,
@@ -234,6 +234,19 @@ class _NotificationCard extends StatelessWidget {
     final n = notification;
     final when = relativeTime(n.createdAt, now);
     final unread = !n.isRead;
+    final textDirection = switch (n.language) {
+      'ar' => TextDirection.rtl,
+      'en' || 'hi' || 'ja' => TextDirection.ltr,
+      _ => null,
+    };
+    final icon = switch (n.icon) {
+      'info' => AtomicIcons.infoCircle,
+      'update' => AtomicIcons.refresh,
+      'security' => AtomicIcons.shieldCheck,
+      'status' => Icons.monitor_heart_outlined,
+      'energy' => AtomicIcons.bolt,
+      _ => null,
+    };
     final heading = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -248,15 +261,21 @@ class _NotificationCard extends StatelessWidget {
                   BoxDecoration(color: c.accent, shape: BoxShape.circle),
             ),
           ),
-        if (n.isCritical)
+        for (final (glyph, color) in [
+          if (icon != null) (icon, c.textSecondary),
+          if (n.isCritical) (AtomicIcons.alertTriangle, c.dangerText),
+        ])
           Padding(
-            padding: const EdgeInsets.only(top: 2, right: AtomicSpace.x2),
-            child:
-                Icon(AtomicIcons.alertTriangle, size: 20, color: c.dangerText),
+            padding:
+                const EdgeInsetsDirectional.only(top: 2, end: AtomicSpace.x2),
+            child: ExcludeSemantics(
+              child: Icon(glyph, size: 20, color: color),
+            ),
           ),
         Expanded(
           child: Text(
             n.subject,
+            textDirection: textDirection,
             style: AtomicType.titleMedium.copyWith(color: c.textPrimary),
           ),
         ),
@@ -292,19 +311,42 @@ class _NotificationCard extends StatelessWidget {
               style: AtomicType.bodySmall.copyWith(color: c.textSecondary)),
           const SizedBox(height: AtomicSpace.x2),
           Text(n.description,
+              textDirection: textDirection,
               style: AtomicType.bodyMedium.copyWith(color: c.textPrimary)),
           if (onAction != null) ...[
             const SizedBox(height: AtomicSpace.x3),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: AtomicButton(
-                label: n.action!,
-                icon: AtomicIcons.arrowRight,
-                variant: AtomicButtonVariant.secondary,
-                size: AtomicButtonSize.compact,
-                onCard: true,
-                onPressed: onAction,
-              ),
+              child: n.actionStyle == 'link'
+                  ? AtomicPressable(
+                      onTap: onAction,
+                      button: false,
+                      minSize: AtomicSpace.minTarget,
+                      child: Semantics(
+                        link: true,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AtomicSpace.x2,
+                              vertical: AtomicSpace.x1),
+                          child: Text(
+                            n.action!,
+                            textDirection: textDirection,
+                            style: AtomicType.labelLarge.copyWith(
+                              color: c.accentText,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : AtomicButton(
+                      label: n.action!,
+                      icon: AtomicIcons.arrowRight,
+                      variant: AtomicButtonVariant.secondary,
+                      size: AtomicButtonSize.compact,
+                      onCard: true,
+                      onPressed: onAction,
+                    ),
             ),
           ],
         ],
