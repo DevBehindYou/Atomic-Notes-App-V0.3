@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
+
 import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/state/notifications/notifications_cubit.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
@@ -78,6 +80,19 @@ class _NotificationsPageState extends State<NotificationsPage> {
       text: 'Update Atomic Notes to open this.',
       millis: 2000,
     ).show(context);
+  }
+
+  Future<void> _acknowledge(String id) async {
+    try {
+      await service.acknowledge(id);
+    } on Exception {
+      if (!mounted) return;
+      const AtomicSnackBar(
+        text: 'Could not acknowledge the notice. Try again.',
+        millis: 2500,
+        error: true,
+      ).show(context);
+    }
   }
 
   static const String markAllLabel = 'Mark all read';
@@ -198,6 +213,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 onOpen: n.isRead ? null : () => service.markRead(n.id),
                 onDismiss: n.dismissible ? () => service.dismiss(n.id) : null,
                 onAction: n.hasAction ? () => _onAction(n) : null,
+                onAcknowledge: n.needsAcknowledgment
+                    ? () => unawaited(_acknowledge(n.id))
+                    : null,
+                acknowledging: state.acknowledging.contains(n.id),
               ),
               const SizedBox(height: AtomicSpace.x3),
             ],
@@ -220,6 +239,8 @@ class _NotificationCard extends StatelessWidget {
     required this.onOpen,
     required this.onDismiss,
     required this.onAction,
+    required this.onAcknowledge,
+    required this.acknowledging,
   });
 
   final AppNotification notification;
@@ -227,6 +248,8 @@ class _NotificationCard extends StatelessWidget {
   final VoidCallback? onOpen;
   final VoidCallback? onDismiss;
   final VoidCallback? onAction;
+  final VoidCallback? onAcknowledge;
+  final bool acknowledging;
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +309,7 @@ class _NotificationCard extends StatelessWidget {
             onCard: true,
             onPressed: onDismiss,
           )
-        else
+        else if (!n.needsAcknowledgment)
           Padding(
             padding: const EdgeInsets.all(AtomicSpace.x3),
             child: Tooltip(
@@ -313,6 +336,23 @@ class _NotificationCard extends StatelessWidget {
           Text(n.description,
               textDirection: textDirection,
               style: AtomicType.bodyMedium.copyWith(color: c.textPrimary)),
+          if (onAcknowledge != null) ...[
+            const SizedBox(height: AtomicSpace.x3),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AtomicButton(
+                label: 'Acknowledge',
+                size: AtomicButtonSize.compact,
+                onCard: true,
+                busy: acknowledging,
+                onPressed: onAcknowledge,
+              ),
+            ),
+          ] else if (n.requiresAcknowledgment && n.acknowledgedAt != null) ...[
+            const SizedBox(height: AtomicSpace.x3),
+            Text('Acknowledged',
+                style: AtomicType.bodySmall.copyWith(color: c.textSecondary)),
+          ],
           if (onAction != null) ...[
             const SizedBox(height: AtomicSpace.x3),
             Align(

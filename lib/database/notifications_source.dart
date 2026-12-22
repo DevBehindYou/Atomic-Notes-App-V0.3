@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 abstract interface class NotificationsSource implements Listenable {
   List<AppNotification> get items;
   bool get loading;
+  Set<String> get acknowledging;
 
   /// Why the last load failed, in words for the user.
   String? get error;
@@ -16,4 +17,5 @@ abstract interface class NotificationsSource implements Listenable {
   Future<void> markRead(String id);
   Future<void> markAllRead();
   Future<void> dismiss(String id);
+  Future<void> acknowledge(String id);
 }

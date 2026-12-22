@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 /// In-app notification model: a row of the Server's `/notifications` feed, which
-/// joins what the Controller published with this user's read/dismiss state. Plain
+/// joins what the Controller published with this user's notice state. Plain
 /// data type; icon/colour mapping lives in the UI.
 class AppNotification extends Equatable {
   final String id;
@@ -19,11 +19,10 @@ class AppNotification extends Equatable {
   final DateTime? expiresAt;
   final bool isRead;
   final DateTime? dismissedAt;
+  final bool requiresAcknowledgment;
+  final DateTime? acknowledgedAt;
 
-  /// When false, the user cannot dismiss/delete this notification (pinned by an
-  /// admin — e.g. a critical incident or a mandatory update). The ✕ is hidden
-  /// and the server refuses the dismiss RPC.
-  final bool dismissible;
+  final bool _dismissible;
 
   const AppNotification({
     required this.id,
@@ -39,10 +38,12 @@ class AppNotification extends Equatable {
     required this.expiresAt,
     required this.isRead,
     required this.dismissedAt,
-    required this.dismissible,
+    required bool dismissible,
     this.language,
     this.actionStyle,
-  });
+    this.requiresAcknowledgment = false,
+    this.acknowledgedAt,
+  }) : _dismissible = dismissible;
 
   @override
   List<Object?> get props => [
@@ -61,10 +62,16 @@ class AppNotification extends Equatable {
         expiresAt,
         isRead,
         dismissedAt,
-        dismissible,
+        _dismissible,
+        requiresAcknowledgment,
+        acknowledgedAt,
       ];
 
-  AppNotification copyWith({bool? isRead, DateTime? dismissedAt}) =>
+  AppNotification copyWith({
+    bool? isRead,
+    DateTime? dismissedAt,
+    DateTime? acknowledgedAt,
+  }) =>
       AppNotification(
         id: id,
         type: type,
@@ -81,8 +88,18 @@ class AppNotification extends Equatable {
         expiresAt: expiresAt,
         isRead: isRead ?? this.isRead,
         dismissedAt: dismissedAt ?? this.dismissedAt,
-        dismissible: dismissible,
+        dismissible: _dismissible,
+        requiresAcknowledgment: requiresAcknowledgment,
+        acknowledgedAt: acknowledgedAt ?? this.acknowledgedAt,
       );
+
+  bool get needsAcknowledgment =>
+      requiresAcknowledgment && acknowledgedAt == null;
+
+  /// A required notice is dismissible only once the Server records its receipt.
+  /// Ordinary notices keep their published dismissible/pinned behavior.
+  bool get dismissible =>
+      requiresAcknowledgment ? acknowledgedAt != null : _dismissible;
 
   bool get isCritical => priority == 'critical';
   bool get hasAction =>
@@ -112,6 +129,15 @@ class AppNotification extends Equatable {
       dismissedAt: dt(m['dismissed_at']),
       // Default true: rows/feeds without the field are dismissible.
       dismissible: m['dismissible'] != false,
+      requiresAcknowledgment: m['requires_acknowledgment'] == true,
+      acknowledgedAt: parseAcknowledgedAt(m['acknowledged_at']),
     );
   }
+}
+
+/// A Server acknowledgement is an ISO timestamp with a UTC offset.
+DateTime? parseAcknowledgedAt(Object? value) {
+  if (value is! String) return null;
+  final time = DateTime.tryParse(value);
+  return time != null && time.isUtc ? time : null;
 }

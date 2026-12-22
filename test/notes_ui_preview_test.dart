@@ -37,6 +37,10 @@ class _PreviewNotifications extends ChangeNotifier
   @override
   Future<void> markAllRead() async {}
   @override
+  Set<String> get acknowledging => const {};
+  @override
+  Future<void> acknowledge(String id) async {}
+  @override
   Future<void> dismiss(String id) async {}
 }
 

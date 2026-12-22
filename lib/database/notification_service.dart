@@ -5,7 +5,8 @@ import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/database/notifications_source.dart';
 import 'package:atomic_notes/utility/app_info.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 
 /// The calls [NotificationService] makes, so it can be tested without the network.
 abstract interface class NotificationsApi {
@@ -13,6 +14,7 @@ abstract interface class NotificationsApi {
   Future<void> markRead(String id);
   Future<void> markAllRead();
   Future<void> dismiss(String id);
+  Future<DateTime> acknowledge(String id, {String? appVersion});
 }
 
 class _ServerNotificationsApi implements NotificationsApi {
@@ -26,9 +28,13 @@ class _ServerNotificationsApi implements NotificationsApi {
   @override
   Future<void> markRead(String id) => _api.markNotificationRead(id);
   @override
-  Future<void> markAllRead() => _api.markAllNotificationsRead(appVersion: AppInfoText.version);
+  Future<void> markAllRead() =>
+      _api.markAllNotificationsRead(appVersion: AppInfoText.version);
   @override
   Future<void> dismiss(String id) => _api.dismissNotification(id);
+  @override
+  Future<DateTime> acknowledge(String id, {String? appVersion}) =>
+      _api.acknowledgeNotification(id, appVersion: appVersion);
 }
 
 /// The in-app notification feed: what the Controller published to this account, with its own
@@ -37,18 +43,30 @@ class _ServerNotificationsApi implements NotificationsApi {
 /// Marking read and dismissing show at once and are then sent; if sending fails the next
 /// [refresh] brings back what the Server holds. A feed fetched for one account is dropped if
 /// the account changes while it is on its way.
-class NotificationService extends ChangeNotifier with WidgetsBindingObserver implements NotificationsSource {
-  NotificationService._(this._api, this._currentUser);
+class NotificationService extends ChangeNotifier
+    with WidgetsBindingObserver
+    implements NotificationsSource {
+  NotificationService._(this._api, this._currentUser, this._sessionChanges) {
+    _sessionChanges?.addListener(clear);
+  }
 
   static final NotificationService instance = NotificationService._(
-      const _ServerNotificationsApi(), () => ApiClient.instance.currentUserId);
+    const _ServerNotificationsApi(),
+    () => ApiClient.instance.currentUserId,
+    ApiClient.instance.sessionChanges,
+  );
 
   @visibleForTesting
-  factory NotificationService.forTest(NotificationsApi api, String? Function() currentUser) =>
-      NotificationService._(api, currentUser);
+  factory NotificationService.forTest(
+    NotificationsApi api,
+    String? Function() currentUser, {
+    Listenable? sessionChanges,
+  }) =>
+      NotificationService._(api, currentUser, sessionChanges);
 
   final NotificationsApi _api;
   final String? Function() _currentUser;
+  final Listenable? _sessionChanges;
 
   List<AppNotification> _items = const [];
   bool _loading = false;
@@ -56,6 +74,14 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver imp
   String? _boundUser;
   bool _observing = false;
   DateTime? _fetchedAt;
+  int _generation = 0;
+  int _refreshId = 0;
+  final Set<String> _acknowledging = {};
+
+  (int, String?) get _binding => (_generation, _boundUser);
+
+  bool _isCurrent((int, String?) binding) =>
+      binding == _binding && _boundUser != null && _boundUser == _currentUser();
 
   /// Coming back to the App fetches the feed again, at most this often.
   static const Duration _resumeRefreshGap = Duration(minutes: 1);
@@ -66,6 +92,8 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver imp
   bool get loading => _loading;
   @override
   String? get error => _error;
+  @override
+  Set<String> get acknowledging => Set.unmodifiable(_acknowledging);
   int get unreadCount => _items.where((n) => !n.isRead).length;
 
   /// Binds the feed to the signed-in account and loads it.
@@ -74,95 +102,168 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver imp
       WidgetsBinding.instance.addObserver(this);
       _observing = true;
     }
-    final uid = _currentUser();
-    if (uid != _boundUser) {
-      _items = const [];
-      _error = null;
-      _boundUser = uid;
-      notifyListeners();
-    }
-    if (uid != null) await refresh();
+    await refresh();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     final last = _fetchedAt;
-    if (last != null && DateTime.now().difference(last) < _resumeRefreshGap) return;
+    if (last != null && DateTime.now().difference(last) < _resumeRefreshGap) {
+      return;
+    }
     unawaited(refresh());
   }
 
   void clear() {
+    _reset();
+    notifyListeners();
+  }
+
+  void _reset() {
+    _generation++;
     _items = const [];
+    _loading = false;
     _error = null;
     _boundUser = null;
-    notifyListeners();
+    _fetchedAt = null;
+    _acknowledging.clear();
+  }
+
+  @override
+  void dispose() {
+    _sessionChanges?.removeListener(clear);
+    if (_observing) WidgetsBinding.instance.removeObserver(this);
+    _reset();
+    super.dispose();
   }
 
   @override
   Future<void> refresh() async {
     final uid = _currentUser();
+    if (uid != _boundUser) {
+      if (uid == null) {
+        clear();
+        return;
+      }
+      _reset();
+      _boundUser = uid;
+    }
     if (uid == null) return;
-    _boundUser = uid;
+    final binding = _binding;
+    final request = ++_refreshId;
+    bool isCurrent() => _isCurrent(binding) && request == _refreshId;
     _loading = true;
     notifyListeners();
+    if (!isCurrent()) return;
     try {
       final rows = await _api.feed(appVersion: AppInfoText.version);
-      if (_currentUser() != uid) return; // signed out or switched account meanwhile
-      _items = List.unmodifiable(rows.map(AppNotification.fromMap));
+      if (!isCurrent()) return;
+      // A feed snapshot taken before an acknowledgement can arrive after its
+      // receipt. Keep that receipt if the notice is still in the returned feed.
+      final acknowledged = {
+        for (final notice in _items)
+          if (notice.requiresAcknowledgment && notice.acknowledgedAt != null)
+            notice.id: notice.acknowledgedAt!,
+      };
+      _items = List.unmodifiable(rows.map((row) {
+        final notice = AppNotification.fromMap(row);
+        final time = acknowledged[notice.id];
+        return notice.needsAcknowledgment && time != null
+            ? notice.copyWith(acknowledgedAt: time, isRead: true)
+            : notice;
+      }));
       _error = null;
       _fetchedAt = DateTime.now();
     } catch (e) {
-      if (_currentUser() != uid) return;
+      if (!isCurrent()) return;
       debugPrint('NotificationService.refresh failed: $e');
       _error = 'Could not load notifications. Pull down to retry.';
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (isCurrent()) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
   @override
   Future<void> markRead(String id) async {
+    final binding = _binding;
+    if (!_isCurrent(binding)) return;
     final i = _items.indexWhere((n) => n.id == id);
     if (i < 0 || _items[i].isRead) return;
     _replace(i, _items[i].copyWith(isRead: true));
-    await _send(() => _api.markRead(id));
+    notifyListeners();
+    await _send(binding, () => _api.markRead(id));
   }
 
   @override
   Future<void> markAllRead() async {
+    final binding = _binding;
+    if (!_isCurrent(binding)) return;
     if (_items.every((n) => n.isRead)) return;
     _items = List.unmodifiable(_items.map((n) => n.copyWith(isRead: true)));
     notifyListeners();
-    await _send(_api.markAllRead);
+    await _send(binding, _api.markAllRead);
   }
 
   @override
   Future<void> dismiss(String id) async {
+    final binding = _binding;
+    if (!_isCurrent(binding)) return;
     final i = _items.indexWhere((n) => n.id == id);
-    // Pinned by the Controller: the Server refuses too, so it is not even tried.
     if (i < 0 || !_items[i].dismissible) return;
     _items = List.unmodifiable(_items.where((n) => n.id != id));
     notifyListeners();
-    await _send(() => _api.dismiss(id));
+    await _send(binding, () => _api.dismiss(id));
+  }
+
+  @override
+  Future<void> acknowledge(String id) async {
+    final binding = _binding;
+    if (!_isCurrent(binding) ||
+        !_items.any((n) => n.id == id && n.needsAcknowledgment) ||
+        !_acknowledging.add(id)) {
+      return;
+    }
+    notifyListeners();
+    if (!_isCurrent(binding)) return;
+    try {
+      final time = await _api.acknowledge(id, appVersion: AppInfoText.version);
+      if (!_isCurrent(binding)) return;
+      final index =
+          _items.indexWhere((n) => n.id == id && n.needsAcknowledgment);
+      if (index >= 0) {
+        _replace(
+            index, _items[index].copyWith(acknowledgedAt: time, isRead: true));
+      }
+    } on Exception {
+      if (_isCurrent(binding)) rethrow;
+    } finally {
+      if (_isCurrent(binding)) {
+        _acknowledging.remove(id);
+        notifyListeners();
+      }
+    }
   }
 
   void _replace(int index, AppNotification next) {
     final list = [..._items];
     list[index] = next;
     _items = List.unmodifiable(list);
-    notifyListeners();
   }
 
   /// Sends a change already shown on screen. On failure the Server's copy is fetched again,
   /// so the screen never keeps showing something the Server did not record.
-  Future<void> _send(Future<void> Function() call) async {
+  Future<void> _send(
+      (int, String?) binding, Future<void> Function() call) async {
+    if (!_isCurrent(binding)) return;
     try {
       await call();
     } catch (e) {
       debugPrint('NotificationService: change not saved: $e');
-      unawaited(refresh());
+      if (_isCurrent(binding)) unawaited(refresh());
     }
   }
 }
