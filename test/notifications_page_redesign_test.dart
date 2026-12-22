@@ -14,6 +14,7 @@ import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/feedback/progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -457,6 +458,54 @@ void main() {
         expect(feed.calls, isNot(contains('acknowledge e')));
         expect(routes.pushed.last, '/energypage');
         expect(find.text('stub energy'), findsOneWidget);
+      });
+    }
+
+    for (final alias in ['/atomic-energy', '/energy']) {
+      testWidgets('$alias opens the native Energy page', (tester) async {
+        final (feed, routes) = await _open(tester, [
+          _n('e', action: 'Open Energy', actionUrl: alias),
+        ]);
+
+        await tester.tap(find.text('Open Energy'));
+        await tester.pumpAndSettle();
+
+        expect(feed.calls, ['refresh', 'read e']);
+        expect(routes.pushed.last, '/energypage');
+        expect(find.text('stub energy'), findsOneWidget);
+      });
+    }
+
+    for (final url in [
+      'https://atomic-notes.devbehindyou.com/',
+      'https://atomic-notes.devbehindyou.com/updates',
+      'https://atomic-notes.devbehindyou.com/support-atomic-notes',
+      'https://atomic-notes-community.vercel.app/support-atomic-notes',
+    ]) {
+      testWidgets('$url opens in the external browser', (tester) async {
+        const channel = MethodChannel('plugins.flutter.io/url_launcher');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final launches = <MethodCall>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          launches.add(call);
+          return true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final (feed, routes) = await _open(tester, [
+          _n('community', action: 'Open Community', actionUrl: url),
+        ]);
+        final initialRoutes = List.of(routes.pushed);
+
+        await tester.tap(find.text('Open Community'));
+        await tester.pumpAndSettle();
+
+        expect(feed.calls, ['refresh', 'read community']);
+        expect(routes.pushed, initialRoutes);
+        expect(launches, hasLength(1));
+        expect(launches.single.method, 'launch');
+        expect(launches.single.arguments, containsPair('url', url));
+        expect(launches.single.arguments, containsPair('useWebView', false));
+        expect(launches.single.arguments, containsPair('useSafariVC', false));
       });
     }
 
