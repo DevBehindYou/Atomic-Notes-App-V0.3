@@ -59,7 +59,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> _onAction(AppNotification n) async {
-    service.markRead(n.id);
+    unawaited(service.markOpened(n.id));
     final url = n.actionUrl ?? '';
     // In-app destinations, then https pages, which open in the browser.
     if (url == '/energypage' || url == '/atomic-energy' || url == '/energy') {
@@ -210,7 +210,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 key: ValueKey('notification-${n.id}'),
                 notification: n,
                 now: widget.now?.call() ?? DateTime.now(),
-                onOpen: n.isRead ? null : () => service.markRead(n.id),
+                onOpen: () => unawaited(service.markOpened(n.id)),
                 onDismiss: n.dismissible ? () => service.dismiss(n.id) : null,
                 onAction: n.hasAction ? () => _onAction(n) : null,
                 onAcknowledge: n.needsAcknowledgment
@@ -227,8 +227,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
 }
 
 /// One notification (screens spec, Notifications): an unread accent dot,
-/// title, body, relative time and an optional action. A tap on the card marks
-/// it read; the dismiss button and the action keep their own taps. A pinned
+/// title, body, relative time and an optional action. A card tap records an
+/// open and marks it read. The other controls keep their own taps. A pinned
 /// notification (admin-set) shows a pin instead of the dismiss button, and a
 /// critical one keeps its alert mark alongside any selected icon.
 class _NotificationCard extends StatelessWidget {
@@ -245,7 +245,7 @@ class _NotificationCard extends StatelessWidget {
 
   final AppNotification notification;
   final DateTime now;
-  final VoidCallback? onOpen;
+  final VoidCallback onOpen;
   final VoidCallback? onDismiss;
   final VoidCallback? onAction;
   final VoidCallback? onAcknowledge;
@@ -340,12 +340,17 @@ class _NotificationCard extends StatelessWidget {
             const SizedBox(height: AtomicSpace.x3),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: AtomicButton(
-                label: 'Acknowledge',
-                size: AtomicButtonSize.compact,
-                onCard: true,
-                busy: acknowledging,
-                onPressed: onAcknowledge,
+              child: GestureDetector(
+                // Consume taps on the busy button before they reach the card.
+                onTap: acknowledging ? () {} : null,
+                excludeFromSemantics: true,
+                child: AtomicButton(
+                  label: 'Acknowledge',
+                  size: AtomicButtonSize.compact,
+                  onCard: true,
+                  busy: acknowledging,
+                  onPressed: onAcknowledge,
+                ),
               ),
             ),
           ] else if (n.requiresAcknowledgment && n.acknowledgedAt != null) ...[
@@ -398,13 +403,11 @@ class _NotificationCard extends StatelessWidget {
       n.subject,
       when,
     ].join(', ');
-    // The card's own tap marks it read; read cards ignore it. The dismiss and
-    // action buttons stay separate nodes for screen readers.
+    // The card and its controls have separate actions for screen readers.
     return AtomicPressable(
       onTap: onOpen,
       semanticsLabel: label,
-      button: onOpen != null,
-      pressScale: onOpen == null ? 1 : AtomicMotion.pressScale,
+      minSize: AtomicSpace.minTarget,
       borderRadius: AtomicRadius.largeAll,
       child: card,
     );

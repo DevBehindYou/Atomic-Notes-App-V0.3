@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart'
 abstract interface class NotificationsApi {
   Future<List<Map<String, dynamic>>> feed({String? appVersion});
   Future<void> markRead(String id);
+  Future<void> markOpened(String id, {required String appVersion});
   Future<void> markAllRead();
   Future<void> dismiss(String id);
   Future<DateTime> acknowledge(String id, {String? appVersion});
@@ -27,6 +28,9 @@ class _ServerNotificationsApi implements NotificationsApi {
       _api.notificationsFeed(appVersion: appVersion);
   @override
   Future<void> markRead(String id) => _api.markNotificationRead(id);
+  @override
+  Future<void> markOpened(String id, {required String appVersion}) =>
+      _api.markNotificationRead(id, openedByAppVersion: appVersion);
   @override
   Future<void> markAllRead() =>
       _api.markAllNotificationsRead(appVersion: AppInfoText.version);
@@ -188,14 +192,30 @@ class NotificationService extends ChangeNotifier
   }
 
   @override
-  Future<void> markRead(String id) async {
+  Future<void> markRead(String id) => _markRead(id, opened: false);
+
+  @override
+  Future<void> markOpened(String id) => _markRead(id, opened: true);
+
+  Future<void> _markRead(String id, {required bool opened}) async {
     final binding = _binding;
     if (!_isCurrent(binding)) return;
     final i = _items.indexWhere((n) => n.id == id);
-    if (i < 0 || _items[i].isRead) return;
-    _replace(i, _items[i].copyWith(isRead: true));
-    notifyListeners();
-    await _send(binding, () => _api.markRead(id));
+    if (i < 0) return;
+    final wasUnread = !_items[i].isRead;
+    if (!wasUnread && !opened) return;
+    if (wasUnread) {
+      _replace(i, _items[i].copyWith(isRead: true));
+      notifyListeners();
+    }
+    // The Server records the first open even if a read receipt already exists.
+    await _send(
+      binding,
+      () => opened
+          ? _api.markOpened(id, appVersion: AppInfoText.version)
+          : _api.markRead(id),
+      refreshOnFailure: wasUnread,
+    );
   }
 
   @override
@@ -254,16 +274,18 @@ class NotificationService extends ChangeNotifier
     _items = List.unmodifiable(list);
   }
 
-  /// Sends a change already shown on screen. On failure the Server's copy is fetched again,
-  /// so the screen never keeps showing something the Server did not record.
+  /// Refreshes after a failed send when the UI has an optimistic change.
   Future<void> _send(
-      (int, String?) binding, Future<void> Function() call) async {
+    (int, String?) binding,
+    Future<void> Function() call, {
+    bool refreshOnFailure = true,
+  }) async {
     if (!_isCurrent(binding)) return;
     try {
       await call();
     } catch (e) {
       debugPrint('NotificationService: change not saved: $e');
-      if (_isCurrent(binding)) unawaited(refresh());
+      if (refreshOnFailure && _isCurrent(binding)) unawaited(refresh());
     }
   }
 }

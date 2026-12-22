@@ -205,6 +205,8 @@ class _Feed extends ChangeNotifier implements NotificationsSource {
   @override
   Future<void> markRead(String id) async {}
   @override
+  Future<void> markOpened(String id) async {}
+  @override
   Future<void> markAllRead() async {}
   @override
   Set<String> get acknowledging => const {};

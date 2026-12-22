@@ -145,6 +145,37 @@ void main() {
     expect(paths.last.path, '/api/notifications/read-all');
   });
 
+  test('explicit open extends the read route and accepts a legacy response',
+      () async {
+    final sent = <http.Request>[];
+    final api = await client((request) async {
+      sent.add(request);
+      return http.Response('{"ok":true}', 200);
+    });
+    await reauthenticate(api);
+
+    await api.markNotificationRead('notice/id');
+    await api.markNotificationRead('notice/id', openedByAppVersion: '2.03.9');
+    await api.markAllNotificationsRead(appVersion: '2.03.9');
+    await api.dismissNotification('notice/id');
+
+    expect(sent.map((r) => r.method), everyElement('POST'));
+    expect(sent.map((r) => r.headers['Authorization']),
+        everyElement('Bearer fixture-new-session'));
+    expect(sent.map((r) => r.url.pathSegments), [
+      ['api', 'notifications', 'notice/id', 'read'],
+      ['api', 'notifications', 'notice/id', 'read'],
+      ['api', 'notifications', 'read-all'],
+      ['api', 'notifications', 'notice/id', 'dismiss'],
+    ]);
+    expect(sent.map((r) => r.url.queryParameters), [
+      isEmpty,
+      {'opened': '1', 'app_version': '2.03.9'},
+      {'app_version': '2.03.9'},
+      isEmpty,
+    ]);
+  });
+
   test('acknowledgement sends the current bearer and App version', () async {
     late http.Request sent;
     final api = await client((request) async {
