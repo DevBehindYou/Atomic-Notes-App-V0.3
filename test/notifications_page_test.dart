@@ -66,6 +66,10 @@ class _FakeFeed extends ChangeNotifier implements NotificationsSource {
   }
 
   @override
+  Set<String> get acknowledging => const {};
+  @override
+  Future<void> acknowledge(String id) async {}
+  @override
   Future<void> dismiss(String id) async {
     calls.add('dismiss $id');
     _items = _items.where((n) => n.id != id).toList();

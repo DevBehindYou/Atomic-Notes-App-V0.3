@@ -2,6 +2,8 @@
 // "Mark all read", cards with an unread dot, title, body, relative time and an
 // optional action, pull to refresh, and the empty/error states. Fakes only.
 
+import 'dart:async';
+
 import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/database/notifications_source.dart';
 import 'package:atomic_notes/page/endpage/notifications_page.dart';
@@ -21,6 +23,7 @@ AppNotification _n(
   String id, {
   bool read = false,
   bool dismissible = true,
+  bool requiresAcknowledgment = false,
   String priority = 'normal',
   String? action,
   String? actionUrl,
@@ -48,6 +51,7 @@ AppNotification _n(
       isRead: read,
       dismissedAt: null,
       dismissible: dismissible,
+      requiresAcknowledgment: requiresAcknowledgment,
     );
 
 class _Feed extends ChangeNotifier implements NotificationsSource {
@@ -79,6 +83,27 @@ class _Feed extends ChangeNotifier implements NotificationsSource {
     calls.add('read-all');
     _items = [for (final n in _items) n.copyWith(isRead: true)];
     notifyListeners();
+  }
+
+  @override
+  final Set<String> acknowledging = {};
+  Completer<DateTime>? receipt;
+
+  @override
+  Future<void> acknowledge(String id) async {
+    calls.add('acknowledge $id');
+    acknowledging.add(id);
+    notifyListeners();
+    try {
+      final time = await receipt!.future;
+      _items = [
+        for (final n in _items)
+          n.id == id ? n.copyWith(acknowledgedAt: time, isRead: true) : n,
+      ];
+    } finally {
+      acknowledging.remove(id);
+      notifyListeners();
+    }
   }
 
   @override
@@ -282,6 +307,48 @@ void main() {
   });
 
   group('cards', () {
+    testWidgets('only the explicit Acknowledge action unlocks dismissal',
+        (tester) async {
+      final (feed, _) = await _open(tester, [
+        _n('ack', dismissible: false, requiresAcknowledgment: true),
+      ]);
+      expect(find.byTooltip('Dismiss'), findsNothing);
+      expect(find.byTooltip('Pinned'), findsNothing);
+      await tester.tap(find.text('Subject ack'));
+      await tester.pump();
+      expect(feed.calls, contains('read ack'));
+      expect(feed.calls, isNot(contains('acknowledge ack')));
+      expect(find.byTooltip('Dismiss'), findsNothing);
+
+      final button = find.widgetWithText(AtomicButton, 'Acknowledge');
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      feed.receipt = Completer<DateTime>();
+      await tester.tap(button);
+      await tester.pump();
+      expect(tester.widget<AtomicButton>(button).busy, isTrue);
+      await tester.tap(button);
+      expect(feed.calls.where((c) => c == 'acknowledge ack'), hasLength(1));
+      expect(find.byTooltip('Dismiss'), findsNothing);
+
+      feed.receipt!.completeError(Exception('offline'));
+      await tester.pump();
+      expect(find.text('Could not acknowledge the notice. Try again.'),
+          findsOneWidget);
+      expect(tester.widget<AtomicButton>(button).busy, isFalse);
+      expect(find.byTooltip('Dismiss'), findsNothing);
+
+      feed.receipt = Completer<DateTime>();
+      await tester.tap(button);
+      feed.receipt!.complete(DateTime.utc(2026, 12, 22));
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+      expect(find.text('Acknowledged'), findsOneWidget);
+      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.pump();
+      expect(feed.calls, contains('dismiss ack'));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('unread cards show the dot; read cards do not', (tester) async {
       await _open(tester, [_n('a'), _n('b', read: true)]);
       expect(
@@ -356,7 +423,8 @@ void main() {
           _n('e',
               action: actionLabel,
               actionUrl: '/energypage',
-              actionStyle: style),
+              actionStyle: style,
+              requiresAcknowledgment: true),
         ]);
         final action = find.text(actionLabel);
         final button =
@@ -386,6 +454,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(feed.calls.where((call) => call == 'read e'), hasLength(1));
+        expect(feed.calls, isNot(contains('acknowledge e')));
         expect(routes.pushed.last, '/energypage');
         expect(find.text('stub energy'), findsOneWidget);
       });

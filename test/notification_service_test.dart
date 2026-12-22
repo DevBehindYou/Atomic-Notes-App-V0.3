@@ -7,6 +7,7 @@ import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/database/notification_service.dart';
 import 'package:atomic_notes/state/notifications/notifications_cubit.dart';
 import 'package:atomic_notes/utility/app_info.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> _row(String id, {bool read = false, bool dismissible = true, String created = '2026-09-27T10:00:00.000Z'}) => {
@@ -30,6 +31,8 @@ class _FakeApi implements NotificationsApi {
   List<Map<String, dynamic>> rows = [];
   Future<List<Map<String, dynamic>>>? nextFeed;
   String? askedVersion;
+  String? acknowledgeVersion;
+  Future<DateTime>? acknowledgment;
   bool fail = false;
   final List<String> calls = [];
 
@@ -60,7 +63,20 @@ class _FakeApi implements NotificationsApi {
     calls.add('dismiss $id');
     if (fail) throw Exception('offline');
   }
+
+  @override
+  Future<DateTime> acknowledge(String id, {String? appVersion}) async {
+    calls.add('acknowledge $id');
+    acknowledgeVersion = appVersion;
+    return await acknowledgment!;
+  }
 }
+
+Map<String, dynamic> _requiredNotice({bool dismissible = false}) => {
+      ..._row('required', dismissible: dismissible),
+      'requires_acknowledgment': true,
+      'acknowledged_at': null,
+    };
 
 void main() {
   late _FakeApi api;
@@ -104,6 +120,120 @@ void main() {
     await service.dismiss('p');
     expect(service.items.map((n) => n.id), ['b', 'p']);
     expect(api.calls, isNot(contains('dismiss p')));
+  });
+
+  test('required notices unlock only on a receipt and ignore duplicate taps',
+      () async {
+    api.rows = [_requiredNotice(dismissible: true)];
+    await service.refresh();
+    await service.markRead('required');
+    await service.dismiss('required');
+    expect(service.items.single.needsAcknowledgment, isTrue);
+    expect(api.calls, ['feed', 'read required']);
+
+    final receipt = Completer<DateTime>();
+    api.acknowledgment = receipt.future;
+    final request = service.acknowledge('required');
+    expect(service.acknowledging, {'required'});
+    await service.acknowledge('required');
+    expect(api.calls.where((c) => c == 'acknowledge required'), hasLength(1));
+    expect(api.acknowledgeVersion, AppInfoText.version);
+    expect(service.items.single.dismissible, isFalse);
+
+    final oldFeed = Completer<List<Map<String, dynamic>>>();
+    api.nextFeed = oldFeed.future;
+    final refresh = service.refresh();
+    final time = DateTime.utc(2026, 12, 22);
+    receipt.complete(time);
+    await request;
+    expect(service.acknowledging, isEmpty);
+    expect(service.items.single.acknowledgedAt, time);
+    expect(service.items.single.dismissible, isTrue);
+    oldFeed.complete([_requiredNotice()]);
+    await refresh;
+    expect(service.items.single.acknowledgedAt, time);
+    expect(service.items.single.isRead, isTrue);
+    await service.dismiss('required');
+    expect(service.items, isEmpty);
+    expect(api.calls.last, 'dismiss required');
+  });
+
+  test('a failed acknowledgement keeps the notice actionable and unread',
+      () async {
+    api.rows = [_requiredNotice()];
+    await service.refresh();
+    api.acknowledgment = Future.error(Exception('offline'));
+    await expectLater(service.acknowledge('required'), throwsException);
+    expect(service.acknowledging, isEmpty);
+    expect(service.items.single.needsAcknowledgment, isTrue);
+    expect(service.items.single.dismissible, isFalse);
+    expect(service.items.single.isRead, isFalse);
+
+    api.acknowledgment = Future.value(DateTime.utc(2026, 12, 22));
+    await service.acknowledge('required');
+    expect(service.items.single.dismissible, isTrue);
+    expect(service.items.single.isRead, isTrue);
+  });
+
+  test('same-account login drops stale load errors and acknowledgement receipts',
+      () async {
+    final sessions = ValueNotifier(0);
+    final feed = NotificationService.forTest(
+      api,
+      () => user,
+      sessionChanges: sessions,
+    );
+    addTearDown(sessions.dispose);
+    addTearDown(feed.dispose);
+    api.rows = [_requiredNotice()];
+    await feed.refresh();
+
+    final oldReceipt = Completer<DateTime>();
+    api.acknowledgment = oldReceipt.future;
+    final oldAcknowledgment = feed.acknowledge('required');
+    final oldFeed = Completer<List<Map<String, dynamic>>>();
+    api.nextFeed = oldFeed.future;
+    final oldRefresh = feed.refresh();
+
+    sessions.value++;
+    expect(feed.items, isEmpty);
+    expect(feed.loading, isFalse);
+    expect(feed.acknowledging, isEmpty);
+    await feed.refresh();
+    final newReceipt = Completer<DateTime>();
+    api.acknowledgment = newReceipt.future;
+    final newAcknowledgment = feed.acknowledge('required');
+    final newFeed = Completer<List<Map<String, dynamic>>>();
+    api.nextFeed = newFeed.future;
+    final newRefresh = feed.refresh();
+
+    oldReceipt.complete(DateTime.utc(2026, 12, 21));
+    oldFeed.completeError(Exception('old request failed'));
+    await oldAcknowledgment;
+    await oldRefresh;
+    expect(feed.error, isNull);
+    expect(feed.loading, isTrue);
+    expect(feed.acknowledging, {'required'});
+    expect(feed.items.single.needsAcknowledgment, isTrue);
+
+    newFeed.complete([_requiredNotice()]);
+    newReceipt.complete(DateTime.utc(2026, 12, 22));
+    await newRefresh;
+    await newAcknowledgment;
+    expect(feed.items.single.acknowledgedAt, DateTime.utc(2026, 12, 22));
+  });
+
+  test('an older refresh cannot replace a newer feed in the same session',
+      () async {
+    final older = Completer<List<Map<String, dynamic>>>();
+    api.nextFeed = older.future;
+    final oldRefresh = service.refresh();
+    api.rows = [_row('new')];
+    await service.refresh();
+    older.complete([_row('old')]);
+    await oldRefresh;
+    expect(service.items.single.id, 'new');
+    expect(service.loading, isFalse);
   });
 
   test('a change the Server does not take is undone by fetching the feed again', () async {
@@ -164,6 +294,29 @@ void main() {
     expect(n.dismissible, isFalse);
     expect(n.copyWith(isRead: false).isRead, isFalse);
     expect(n.copyWith(isRead: false).subject, 'Subject x');
+  });
+
+  test('legacy, malformed and acknowledged notice states parse safely', () {
+    final legacy = AppNotification.fromMap(_row('legacy'));
+    expect(legacy.requiresAcknowledgment, isFalse);
+    expect(legacy.acknowledgedAt, isNull);
+    expect(legacy.dismissible, isTrue);
+    final pending = AppNotification.fromMap({
+      ..._requiredNotice(dismissible: true),
+      'acknowledged_at': 'not a timestamp',
+    });
+    final confirmed = AppNotification.fromMap({
+      ..._requiredNotice(),
+      'acknowledged_at': '2026-12-22T00:00:00.000Z',
+    });
+    expect(pending.needsAcknowledgment, isTrue);
+    expect(pending.dismissible, isFalse);
+    expect(confirmed.acknowledgedAt, DateTime.utc(2026, 12, 22));
+    expect(confirmed.dismissible, isTrue);
+    expect(confirmed.copyWith(isRead: true).acknowledgedAt,
+        confirmed.acknowledgedAt);
+    expect(pending.copyWith(acknowledgedAt: confirmed.acknowledgedAt),
+        isNot(pending));
   });
 
   test('presentation fields are optional in older or malformed feed rows', () {

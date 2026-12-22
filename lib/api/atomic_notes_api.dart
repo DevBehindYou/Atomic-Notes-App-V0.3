@@ -7,6 +7,7 @@ import 'package:atomic_notes/api/push_acknowledgement.dart';
 import 'package:atomic_notes/api/user_sessions.dart';
 
 import 'package:atomic_notes/authentication/auth_services/cred.dart';
+import 'package:atomic_notes/database/notification_models.dart' show parseAcknowledgedAt;
 import 'package:atomic_notes/security/secure_options.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -509,6 +510,19 @@ class ApiClient {
     await _request('POST', '/notifications/read-all', query: appVersion == null ? null : {'app_version': appVersion});
   }
   Future<void> dismissNotification(String id) async { await _request('POST', '/notifications/${Uri.encodeComponent(id)}/dismiss'); }
+  Future<DateTime> acknowledgeNotification(String id, {String? appVersion}) async {
+    final data = await _request(
+      'POST',
+      '/notifications/${Uri.encodeComponent(id)}/acknowledge',
+      query: appVersion == null ? null : {'app_version': appVersion},
+      expectedStatus: 200,
+    );
+    final acknowledgedAt = data is Map && data['ok'] == true
+        ? parseAcknowledgedAt(data['acknowledged_at'])
+        : null;
+    if (acknowledgedAt == null) throw ApiException('invalid_response', 200);
+    return acknowledgedAt;
+  }
   Future<String> getUsername() async => (await _request('GET', '/atomicuser'))['username'] as String;
   Future<void> setUsername(String username) async { await _request('PATCH', '/atomicuser', body: {'username': username}); }
 }

@@ -8,17 +8,19 @@ final class NotificationsState extends Equatable {
   const NotificationsState({
     this.items = const [],
     this.loading = false,
+    this.acknowledging = const {},
     this.error,
   });
 
   final List<AppNotification> items;
   final bool loading;
+  final Set<String> acknowledging;
   final String? error;
 
   int get unreadCount => items.where((n) => !n.isRead).length;
 
   @override
-  List<Object?> get props => [items, loading, error];
+  List<Object?> get props => [items, loading, acknowledging, error];
 }
 
 /// State and actions of the Notification Center and its bell badge.
@@ -35,6 +37,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       NotificationsState(
         items: List<AppNotification>.unmodifiable(source.items),
         loading: source.loading,
+        acknowledging: Set<String>.unmodifiable(source.acknowledging),
         error: source.error,
       );
 
@@ -54,4 +57,5 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   Future<void> markRead(String id) => _source.markRead(id);
   Future<void> markAllRead() => _source.markAllRead();
   Future<void> dismiss(String id) => _source.dismiss(id);
+  Future<void> acknowledge(String id) => _source.acknowledge(id);
 }

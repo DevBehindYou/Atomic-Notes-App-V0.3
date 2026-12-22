@@ -144,4 +144,43 @@ void main() {
     expect(paths.map((u) => u.queryParameters['app_version']), ['2.03.5', '2.03.5']);
     expect(paths.last.path, '/api/notifications/read-all');
   });
+
+  test('acknowledgement sends the current bearer and App version', () async {
+    late http.Request sent;
+    final api = await client((request) async {
+      sent = request;
+      return http.Response(
+        '{"ok":true,"acknowledged_at":"2026-12-22T01:02:03.000Z"}',
+        200,
+      );
+    });
+    await reauthenticate(api);
+    expect(
+      await api.acknowledgeNotification('notice/id', appVersion: '2.03.9'),
+      DateTime.utc(2026, 12, 22, 1, 2, 3),
+    );
+    expect(sent.method, 'POST');
+    expect(sent.url.pathSegments, ['api', 'notifications', 'notice/id', 'acknowledge']);
+    expect(sent.url.queryParameters, {'app_version': '2.03.9'});
+    expect(sent.headers['Authorization'], 'Bearer fixture-new-session');
+  });
+
+  test('acknowledgement rejects success responses without a valid receipt',
+      () async {
+    var body = '';
+    final api = await client((_) async => http.Response(body, 200));
+    for (body in [
+      '[]',
+      '{"ok":true}',
+      '{"ok":true,"acknowledged_at":42}',
+      '{"ok":true,"acknowledged_at":"bad-date"}',
+      '{"ok":true,"acknowledged_at":"2026-12-22T01:02:03"}',
+      '{"ok":false,"acknowledged_at":"2026-12-22T01:02:03.000Z"}',
+    ]) {
+      await expectLater(
+        api.acknowledgeNotification('notice'),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'invalid_response')),
+      );
+    }
+  });
 }
