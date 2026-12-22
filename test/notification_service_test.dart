@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/database/notification_service.dart';
+import 'package:atomic_notes/state/notifications/notifications_cubit.dart';
 import 'package:atomic_notes/utility/app_info.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,6 +28,7 @@ Map<String, dynamic> _row(String id, {bool read = false, bool dismissible = true
 
 class _FakeApi implements NotificationsApi {
   List<Map<String, dynamic>> rows = [];
+  Future<List<Map<String, dynamic>>>? nextFeed;
   String? askedVersion;
   bool fail = false;
   final List<String> calls = [];
@@ -36,7 +38,9 @@ class _FakeApi implements NotificationsApi {
     askedVersion = appVersion;
     calls.add('feed');
     if (fail) throw Exception('offline');
-    return rows;
+    final pending = nextFeed;
+    nextFeed = null;
+    return pending == null ? rows : await pending;
   }
 
   @override
@@ -115,14 +119,37 @@ void main() {
     expect(service.error, isNull);
   });
 
-  test('a feed that arrives after the account changed is dropped', () async {
-    final slow = _SlowApi(api.rows);
-    service = NotificationService.forTest(slow, () => user);
-    final loading = service.refresh();
+  test('switching accounts drops cached notices and a late private feed',
+      () async {
+    api.rows = [_row('first-account-private')];
+    final cubit = NotificationsCubit(source: service);
+    addTearDown(() async {
+      await cubit.close();
+      service.dispose();
+    });
+    await cubit.refresh();
+    expect(cubit.state.items.single.id, 'first-account-private');
+    expect(cubit.state.unreadCount, 1);
+
+    final oldFeed = Completer<List<Map<String, dynamic>>>();
+    api.nextFeed = oldFeed.future;
+    final oldRefresh = cubit.refresh();
+
+    user = null;
+    service.clear();
+    expect(cubit.state.items, isEmpty);
+    expect(cubit.state.unreadCount, 0);
+
     user = 'someone-else';
-    slow.release();
-    await loading;
-    expect(service.items, isEmpty);
+    api.rows = [_row('second-account-read', read: true)];
+    await cubit.refresh();
+    expect(cubit.state.items.single.id, 'second-account-read');
+    expect(cubit.state.unreadCount, 0);
+
+    oldFeed.complete([_row('first-account-late')]);
+    await oldRefresh;
+    expect(cubit.state.items.single.id, 'second-account-read');
+    expect(cubit.state.unreadCount, 0);
   });
 
   test('signed out: nothing is fetched', () async {
@@ -176,20 +203,4 @@ void main() {
       isNot(notice),
     );
   });
-}
-
-class _SlowApi extends _FakeApi {
-  _SlowApi(List<Map<String, dynamic>> rows) {
-    this.rows = rows;
-  }
-
-  final Completer<void> _gate = Completer<void>();
-
-  void release() => _gate.complete();
-
-  @override
-  Future<List<Map<String, dynamic>>> feed({String? appVersion}) async {
-    await _gate.future;
-    return rows;
-  }
 }
