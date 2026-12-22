@@ -479,7 +479,7 @@ void main() {
     for (final url in [
       'https://atomic-notes.devbehindyou.com/',
       'https://atomic-notes.devbehindyou.com/updates',
-      'https://atomic-notes.devbehindyou.com/support',
+      'https://atomic-notes.devbehindyou.com/support-atomic-notes',
       'https://atomic-notes-community.vercel.app/support-atomic-notes',
     ]) {
       testWidgets('$url opens in the external browser', (tester) async {
