@@ -3,7 +3,6 @@
 // optional action, pull to refresh, and the empty/error states. Fakes only.
 
 import 'dart:async';
-import 'dart:ui' show SemanticsAction;
 
 import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/database/notifications_source.dart';
