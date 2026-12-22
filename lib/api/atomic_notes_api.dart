@@ -505,7 +505,15 @@ class ApiClient {
       query: appVersion == null ? null : {'app_version': appVersion}) as Map;
     return (data['rows'] as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
-  Future<void> markNotificationRead(String id) async { await _request('POST', '/notifications/${Uri.encodeComponent(id)}/read'); }
+  Future<void> markNotificationRead(String id, {String? openedByAppVersion}) async {
+    await _request(
+      'POST',
+      '/notifications/${Uri.encodeComponent(id)}/read',
+      query: openedByAppVersion == null
+          ? null
+          : {'opened': '1', 'app_version': openedByAppVersion},
+    );
+  }
   Future<void> markAllNotificationsRead({String? appVersion}) async {
     await _request('POST', '/notifications/read-all', query: appVersion == null ? null : {'app_version': appVersion});
   }

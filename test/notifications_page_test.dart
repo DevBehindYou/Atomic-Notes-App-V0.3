@@ -1,4 +1,4 @@
-// The Notification Center with a fake feed: a tap on a card marks it read, the ✕ dismisses, and a
+// The Notification Center with a fake feed: a card tap records an open, the ✕ dismisses, and a
 // pinned message has no ✕. Found on the phone (2026-09-27): a message without an action button
 // could only be marked read with "Mark all read".
 
@@ -52,8 +52,11 @@ class _FakeFeed extends ChangeNotifier implements NotificationsSource {
   Future<void> refresh() async => calls.add('refresh');
 
   @override
-  Future<void> markRead(String id) async {
-    calls.add('read $id');
+  Future<void> markRead(String id) async => calls.add('read $id');
+
+  @override
+  Future<void> markOpened(String id) async {
+    calls.add('open $id');
     _items = [for (final n in _items) n.id == id ? n.copyWith(isRead: true) : n];
     notifyListeners();
   }
@@ -89,14 +92,14 @@ Future<_FakeFeed> _open(WidgetTester tester, List<AppNotification> items) async 
 }
 
 void main() {
-  testWidgets('a tap on an unread card marks it read, once', (tester) async {
+  testWidgets('tapping unread and already-read cards records opens', (tester) async {
     final feed = await _open(tester, [_n('a'), _n('b', read: true)]);
     await tester.tap(find.byKey(const ValueKey('notification-a')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('notification-a')));
     await tester.tap(find.byKey(const ValueKey('notification-b')));
     await tester.pump();
-    expect(feed.calls.where((c) => c.startsWith('read ')), ['read a']);
+    expect(feed.calls, ['refresh', 'open a', 'open a', 'open b']);
     expect(find.byKey(const ValueKey('notifications-mark-all-read')), findsNothing,
         reason: 'nothing unread is left');
   });
@@ -105,8 +108,7 @@ void main() {
     final feed = await _open(tester, [_n('a')]);
     await tester.tap(find.byTooltip('Dismiss'));
     await tester.pump();
-    expect(feed.calls, contains('dismiss a'));
-    expect(feed.calls, isNot(contains('read a')));
+    expect(feed.calls, ['refresh', 'dismiss a']);
     expect(find.text('Subject a'), findsNothing);
   });
 

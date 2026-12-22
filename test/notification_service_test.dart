@@ -32,6 +32,7 @@ class _FakeApi implements NotificationsApi {
   Future<List<Map<String, dynamic>>>? nextFeed;
   String? askedVersion;
   String? acknowledgeVersion;
+  String? openedVersion;
   Future<DateTime>? acknowledgment;
   bool fail = false;
   final List<String> calls = [];
@@ -49,6 +50,13 @@ class _FakeApi implements NotificationsApi {
   @override
   Future<void> markRead(String id) async {
     calls.add('read $id');
+    if (fail) throw Exception('offline');
+  }
+
+  @override
+  Future<void> markOpened(String id, {required String appVersion}) async {
+    calls.add('open $id');
+    openedVersion = appVersion;
     if (fail) throw Exception('offline');
   }
 
@@ -106,11 +114,46 @@ void main() {
     expect(api.calls.where((c) => c == 'read a'), hasLength(1));
   });
 
+  test('an open marks an unread item read and sends only the open request',
+      () async {
+    await service.refresh();
+    final request = service.markOpened('a');
+    expect(service.items.first.isRead, isTrue);
+    await request;
+    expect(api.calls, ['feed', 'open a']);
+    expect(api.openedVersion, AppInfoText.version);
+  });
+
+  test('already-read opens still send without changing the feed', () async {
+    await service.refresh();
+    await service.markAllRead();
+    var changes = 0;
+    service.addListener(() => changes++);
+
+    await service.markOpened('a');
+    api.fail = true;
+    await service.markOpened('b');
+
+    expect(api.calls, ['feed', 'read-all', 'open a', 'open b']);
+    expect(changes, 0);
+    expect(service.unreadCount, 0);
+    expect(service.error, isNull);
+  });
+
+  test('opens require the current owner and a notice from their feed', () async {
+    await service.refresh();
+    await service.markOpened('missing');
+    user = 'someone-else';
+    await service.markOpened('a');
+
+    expect(api.calls, ['feed']);
+  });
+
   test('mark all read clears the badge', () async {
     await service.refresh();
     await service.markAllRead();
     expect(service.unreadCount, 0);
-    expect(api.calls, contains('read-all'));
+    expect(api.calls, ['feed', 'read-all']);
   });
 
   test('dismiss removes a message, but never a pinned one', () async {
@@ -119,7 +162,7 @@ void main() {
     expect(service.items.map((n) => n.id), ['b', 'p']);
     await service.dismiss('p');
     expect(service.items.map((n) => n.id), ['b', 'p']);
-    expect(api.calls, isNot(contains('dismiss p')));
+    expect(api.calls, ['feed', 'dismiss a']);
   });
 
   test('required notices unlock only on a receipt and ignore duplicate taps',
@@ -155,7 +198,13 @@ void main() {
     expect(service.items.single.isRead, isTrue);
     await service.dismiss('required');
     expect(service.items, isEmpty);
-    expect(api.calls.last, 'dismiss required');
+    expect(api.calls, [
+      'feed',
+      'read required',
+      'acknowledge required',
+      'feed',
+      'dismiss required',
+    ]);
   });
 
   test('a failed acknowledgement keeps the notice actionable and unread',

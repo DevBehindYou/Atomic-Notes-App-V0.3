@@ -55,6 +55,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
 
   Future<void> refresh() => _source.refresh();
   Future<void> markRead(String id) => _source.markRead(id);
+  Future<void> markOpened(String id) => _source.markOpened(id);
   Future<void> markAllRead() => _source.markAllRead();
   Future<void> dismiss(String id) => _source.dismiss(id);
   Future<void> acknowledge(String id) => _source.acknowledge(id);

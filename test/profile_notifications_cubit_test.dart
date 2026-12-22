@@ -75,6 +75,9 @@ class _FakeFeed extends ChangeNotifier implements NotificationsSource {
   }
 
   @override
+  Future<void> markOpened(String id) => markRead(id);
+
+  @override
   Future<void> markRead(String id) async {
     items = [for (final n in items) n.id == id ? _n(n.id, isRead: true) : n];
     notifyListeners();

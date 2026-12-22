@@ -3,6 +3,7 @@
 // optional action, pull to refresh, and the empty/error states. Fakes only.
 
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:atomic_notes/database/notification_models.dart';
 import 'package:atomic_notes/database/notifications_source.dart';
@@ -60,6 +61,7 @@ class _Feed extends ChangeNotifier implements NotificationsSource {
 
   List<AppNotification> _items;
   final List<String> calls = [];
+  Future<void>? pendingOpen;
 
   @override
   List<AppNotification> get items => _items;
@@ -71,12 +73,16 @@ class _Feed extends ChangeNotifier implements NotificationsSource {
   @override
   Future<void> refresh() async => calls.add('refresh');
   @override
-  Future<void> markRead(String id) async {
-    calls.add('read $id');
+  Future<void> markRead(String id) async => calls.add('read $id');
+
+  @override
+  Future<void> markOpened(String id) async {
+    calls.add('open $id');
     _items = [
       for (final n in _items) n.id == id ? n.copyWith(isRead: true) : n
     ];
     notifyListeners();
+    await pendingOpen;
   }
 
   @override
@@ -217,7 +223,7 @@ void main() {
       expect(find.text('Mark all read'), findsOneWidget);
       await tester.tap(button);
       await tester.pump();
-      expect(feed.calls, contains('read-all'));
+      expect(feed.calls, ['refresh', 'read-all']);
       expect(button, findsNothing);
     });
 
@@ -317,8 +323,7 @@ void main() {
       expect(find.byTooltip('Pinned'), findsNothing);
       await tester.tap(find.text('Subject ack'));
       await tester.pump();
-      expect(feed.calls, contains('read ack'));
-      expect(feed.calls, isNot(contains('acknowledge ack')));
+      expect(feed.calls, ['refresh', 'open ack']);
       expect(find.byTooltip('Dismiss'), findsNothing);
 
       final button = find.widgetWithText(AtomicButton, 'Acknowledge');
@@ -328,7 +333,7 @@ void main() {
       await tester.pump();
       expect(tester.widget<AtomicButton>(button).busy, isTrue);
       await tester.tap(button);
-      expect(feed.calls.where((c) => c == 'acknowledge ack'), hasLength(1));
+      expect(feed.calls, ['refresh', 'open ack', 'acknowledge ack']);
       expect(find.byTooltip('Dismiss'), findsNothing);
 
       feed.receipt!.completeError(Exception('offline'));
@@ -346,7 +351,13 @@ void main() {
       expect(find.text('Acknowledged'), findsOneWidget);
       await tester.tap(find.byTooltip('Dismiss'));
       await tester.pump();
-      expect(feed.calls, contains('dismiss ack'));
+      expect(feed.calls, [
+        'refresh',
+        'open ack',
+        'acknowledge ack',
+        'acknowledge ack',
+        'dismiss ack',
+      ]);
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -416,7 +427,7 @@ void main() {
     });
 
     for (final style in [null, 'future-style', 'button', 'link']) {
-      testWidgets('${style ?? 'legacy'} action opens Energy and marks it read',
+      testWidgets('${style ?? 'legacy'} action opens Energy and records an open',
           (tester) async {
         final isLink = style == 'link';
         final actionLabel = isLink ? 'Go' : 'Open Energy';
@@ -454,8 +465,7 @@ void main() {
           await tester.tap(action);
         }
         await tester.pumpAndSettle();
-        expect(feed.calls.where((call) => call == 'read e'), hasLength(1));
-        expect(feed.calls, isNot(contains('acknowledge e')));
+        expect(feed.calls, ['refresh', 'open e']);
         expect(routes.pushed.last, '/energypage');
         expect(find.text('stub energy'), findsOneWidget);
       });
@@ -470,7 +480,7 @@ void main() {
         await tester.tap(find.text('Open Energy'));
         await tester.pumpAndSettle();
 
-        expect(feed.calls, ['refresh', 'read e']);
+        expect(feed.calls, ['refresh', 'open e']);
         expect(routes.pushed.last, '/energypage');
         expect(find.text('stub energy'), findsOneWidget);
       });
@@ -499,7 +509,7 @@ void main() {
         await tester.tap(find.text('Open Community'));
         await tester.pumpAndSettle();
 
-        expect(feed.calls, ['refresh', 'read community']);
+        expect(feed.calls, ['refresh', 'open community']);
         expect(routes.pushed, initialRoutes);
         expect(launches, hasLength(1));
         expect(launches.single.method, 'launch');
@@ -515,20 +525,28 @@ void main() {
       ]);
       await tester.tap(find.text('Try it'));
       await tester.pump();
-      expect(feed.calls, contains('read u'));
+      expect(feed.calls, ['refresh', 'open u']);
       expect(find.text('Update Atomic Notes to open this.'), findsOneWidget);
       expect(routes.pushed.where((r) => r == '/energypage'), isEmpty);
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('the action button does not also count as a card tap twice',
+    testWidgets('an already-read CTA records one open without waiting for it',
         (tester) async {
-      final (feed, _) = await _open(tester, [
-        _n('e', action: 'Open Energy', actionUrl: '/energypage'),
+      final (feed, routes) = await _open(tester, [
+        _n('e', read: true, action: 'Open Energy', actionUrl: '/energypage'),
       ]);
+      final pending = Completer<void>();
+      feed.pendingOpen = pending.future;
+
       await tester.tap(find.text('Open Energy'));
       await tester.pumpAndSettle();
-      expect(feed.calls.where((c) => c == 'read e'), hasLength(1));
+
+      expect(feed.calls, ['refresh', 'open e']);
+      expect(routes.pushed.last, '/energypage');
+      expect(find.text('stub energy'), findsOneWidget);
+      pending.complete();
+      await tester.pump();
     });
   });
 
@@ -623,6 +641,19 @@ void main() {
       });
     }
 
+    testWidgets('a read card keeps its accessible 48 dp tap target',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _open(tester, [_n('a', read: true)]);
+
+      final card = find.bySemanticsLabel(RegExp(r'^Subject a, '));
+      final node = tester.getSemantics(card);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(node.rect.width, greaterThanOrEqualTo(48));
+      expect(node.rect.height, greaterThanOrEqualTo(48));
+      semantics.dispose();
+    });
+
     testWidgets('dismiss, back and Mark all read have 48 dp targets',
         (tester) async {
       await _open(tester, [_n('a')]);
@@ -642,7 +673,7 @@ void main() {
       final (feed, _) = await _open(tester, [_n('a')], disableAnimations: true);
       await tester.tap(find.byKey(const ValueKey('notification-a')));
       await tester.pump();
-      expect(feed.calls, contains('read a'));
+      expect(feed.calls, ['refresh', 'open a']);
       expect(tester.takeException(), isNull);
     });
   });

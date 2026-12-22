@@ -15,6 +15,7 @@ abstract interface class NotificationsSource implements Listenable {
 
   Future<void> refresh();
   Future<void> markRead(String id);
+  Future<void> markOpened(String id);
   Future<void> markAllRead();
   Future<void> dismiss(String id);
   Future<void> acknowledge(String id);
