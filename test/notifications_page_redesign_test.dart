@@ -470,6 +470,54 @@ void main() {
       });
     }
 
+    testWidgets(
+        'a settled reward receipt is displayed, opens Energy, and dismisses',
+        (tester) async {
+      const receiptId = '92a2a1e0-1abe-4f54-9548-cce21957dd7c';
+      const subject = 'Reward received';
+      const description = 'Synthetic reward · 7 coins credited.';
+      final (feed, routes) = await _open(tester, [
+        AppNotification.fromMap({
+          'id': receiptId,
+          'type': 'atomic_energy',
+          'subject': subject,
+          'description': description,
+          'icon': 'energy',
+          'action': 'Open Energy',
+          'action_url': '/energypage',
+          'created_at': _now.toUtc().toIso8601String(),
+          'dismissible': true,
+        }),
+      ]);
+      final card = find.byKey(const ValueKey('notification-$receiptId'));
+      final action = find.widgetWithText(AtomicButton, 'Open Energy');
+      expect(card, findsOneWidget);
+      expect(find.text(subject), findsOneWidget);
+      expect(find.text(description), findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.byIcon(AtomicIcons.bolt)),
+        findsOneWidget,
+      );
+      expect(find.text('Acknowledge'), findsNothing);
+      expect(find.byTooltip('Dismiss'), findsOneWidget);
+
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(routes.pushed.last, '/energypage');
+      expect(find.text('stub energy'), findsOneWidget);
+      expect(feed.calls, ['refresh', 'open $receiptId']);
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(find.byKey(const ValueKey('notifications-empty')), findsOneWidget);
+      expect(feed.calls, ['refresh', 'open $receiptId', 'dismiss $receiptId']);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     for (final alias in ['/atomic-energy', '/energy']) {
       testWidgets('$alias opens the native Energy page', (tester) async {
         final (feed, routes) = await _open(tester, [
