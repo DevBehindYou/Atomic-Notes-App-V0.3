@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:atomic_notes/api/atomic_notes_api.dart';
 import 'package:atomic_notes/api/energy_rewards.dart';
+import 'package:atomic_notes/api/reward_update_policy.dart';
 import 'package:atomic_notes/page/endpage/energy_page.dart';
 import 'package:atomic_notes/page/endpage/energy_rewards_page.dart';
 import 'package:atomic_notes/theme/atomic_theme.dart';
@@ -31,6 +32,15 @@ const _receipt = {
   'receipt_id': _receiptId,
   'claimed_at': '2026-12-21T12:00:00Z',
 };
+const _updateRelease = {
+  'release_version': '3.2.0',
+  'download_url':
+      'https://github.com/DevBehindYou/Atomic-Notes-App-V0.3/releases/tag/v3.2.0',
+};
+const _optionalUpdate = {..._updateRelease, 'status': 'optional'};
+const _requiredUpdate = {..._updateRelease, 'status': 'required'};
+const _updateRequiredCopy =
+    'Update to use new rewards. Notes and recovery remain available.';
 
 http.Response _reply(Object data, [int code = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(data)), code);
@@ -52,11 +62,19 @@ Future<ApiClient> _client(MockClientHandler handler) async {
   return api;
 }
 
-Future<void> _open(
-    WidgetTester tester, ApiClient api, FakeEnergyStore store) async {
+RewardUpdatePolicy _policy(MockClientHandler handler) =>
+    RewardUpdatePolicy.forTest(
+      version: '3.1.0',
+      baseUrl: 'https://fixture.invalid/api',
+      readBucket: () async => 42,
+      openClient: () => MockClient(handler),
+    );
+
+Future<void> _open(WidgetTester tester, ApiClient api, FakeEnergyStore store,
+    {RewardUpdatePolicy? updatePolicy}) async {
   await tester.pumpWidget(MaterialApp(
     theme: AtomicTheme.light,
-    home: EnergyRewardsPage(api: api, store: store),
+    home: EnergyRewardsPage(api: api, store: store, updatePolicy: updatePolicy),
   ));
   await tester.pumpAndSettle();
 }
@@ -70,6 +88,141 @@ Future<void> _enterCode(WidgetTester tester, [String input = _code]) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final withdrawn in [false, true]) {
+    testWidgets(
+        'required pauses new claims and redemptions, then clears on '
+        '${withdrawn ? 'withdrawal' : 'unavailability'}', (tester) async {
+      final checks = <http.Request>[];
+      final posts = <http.Request>[];
+      final api = await _client((request) async {
+        if (request.method == 'GET') {
+          return _reply({
+            'rewards': [_offer]
+          });
+        }
+        posts.add(request);
+        return _reply(_receipt);
+      });
+      final store = FakeEnergyStore();
+      await _open(tester, api, store, updatePolicy: _policy((request) async {
+        checks.add(request);
+        if (checks.length < 3) return _reply(_requiredUpdate);
+        return withdrawn ? _reply({'status': 'current'}) : _reply({}, 503);
+      }));
+      await tester.tap(find.byTooltip('Refresh rewards'));
+      await tester.pumpAndSettle();
+      expect(checks, isEmpty);
+      await tester.tap(find.text('Claim'));
+      await tester.pumpAndSettle();
+      expect(posts, isEmpty);
+      expect(store.refreshCalls, 0);
+      expect(find.text(_updateRequiredCopy), findsOneWidget);
+      expect(find.text('Recheck and claim'), findsOneWidget);
+
+      await _enterCode(tester);
+      expect(checks, hasLength(1));
+      await tester.tap(find.text('Recheck and redeem'));
+      await tester.pumpAndSettle();
+      expect(posts, isEmpty);
+      expect(store.refreshCalls, 0);
+      expect(find.text(_updateRequiredCopy), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          _code);
+
+      await tester.tap(find.text('Recheck and redeem'));
+      await tester.pumpAndSettle();
+      expect(checks, hasLength(3));
+      expect(posts.single.url.path, '/api/energy/rewards/redeem');
+      expect(jsonDecode(posts.single.body), {'code': _code});
+      expect(find.text(_updateRequiredCopy), findsNothing);
+      expect(find.text('Receipt $_receiptId'), findsOneWidget);
+      expect(store.refreshCalls, 1);
+    });
+  }
+
+  testWidgets(
+      'optional survives the receipt and only one admission takes place',
+      (tester) async {
+    final policyReply = Completer<http.Response>();
+    var checks = 0, posts = 0;
+    final api = await _client((request) async {
+      if (request.method == 'GET') {
+        return _reply({
+          'rewards': [_offer]
+        });
+      }
+      posts++;
+      return _reply(_receipt);
+    });
+    await _open(tester, api, FakeEnergyStore(),
+        updatePolicy: _policy((_) async {
+      checks++;
+      return policyReply.future;
+    }));
+    await _enterCode(tester);
+    final claim = find.text('Claim');
+    await tester.tap(claim);
+    await tester.tap(claim);
+    await tester.tap(find.text('Redeem'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(checks, 1);
+    expect(posts, 0);
+    policyReply.complete(_reply(_optionalUpdate));
+    await tester.pumpAndSettle();
+    expect(posts, 1);
+    expect(find.text('Receipt $_receiptId'), findsOneWidget);
+    expect(find.text('An update is available.'), findsOneWidget);
+    expect(find.text('View version 3.2.0 on GitHub'), findsOneWidget);
+    expect(find.byTooltip(_optionalUpdate['download_url']!), findsOneWidget);
+    expect(find.text(_updateRequiredCopy), findsNothing);
+  });
+
+  for (final race in [
+    'same-owner sign-in',
+    'background and return',
+    'dispose'
+  ]) {
+    testWidgets('new claim admission is fenced on $race', (tester) async {
+      final policyReply = Completer<http.Response>();
+      var posts = 0, checks = 0;
+      final api = await _client((request) async {
+        if (request.method == 'GET') {
+          return _reply({
+            'rewards': [_offer]
+          });
+        }
+        posts++;
+        return _reply(_receipt);
+      });
+      final store = FakeEnergyStore();
+      await _open(tester, api, store, updatePolicy: _policy((_) async {
+        checks++;
+        return policyReply.future;
+      }));
+      await tester.tap(find.text('Claim'));
+      await tester.pump();
+      expect(checks, 1);
+      switch (race) {
+        case 'same-owner sign-in':
+          await api.init();
+        case 'background and return':
+          tester.binding
+              .handleAppLifecycleStateChanged(AppLifecycleState.paused);
+          tester.binding
+              .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        case 'dispose':
+          await tester.pumpWidget(const SizedBox.shrink());
+      }
+      policyReply.complete(_reply(_optionalUpdate));
+      await tester.pumpAndSettle();
+      expect(posts, 0);
+      expect(store.refreshCalls, 0);
+      expect(find.text('An update is available.'), findsNothing);
+      expect(find.text('Receipt $_receiptId'), findsNothing);
+    });
+  }
 
   test('redemption requires a canonical code, sign-in and an exact receipt',
       () async {
@@ -185,6 +338,7 @@ void main() {
 
   testWidgets('lost reply retries only the same code and never claims an offer',
       (tester) async {
+    var checks = 0;
     final posts = <http.Request>[];
     final api = await _client((request) async {
       if (request.method == 'GET') {
@@ -197,7 +351,10 @@ void main() {
       return _reply(_receipt);
     });
     final store = FakeEnergyStore();
-    await _open(tester, api, store);
+    await _open(tester, api, store, updatePolicy: _policy((_) async {
+      checks++;
+      return _reply(posts.isEmpty ? {'status': 'current'} : _requiredUpdate);
+    }));
     await _enterCode(tester);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -212,6 +369,7 @@ void main() {
         List.filled(2, '/api/energy/rewards/redeem'));
     expect(
         posts.map((r) => r.body), List.filled(2, jsonEncode({'code': _code})));
+    expect(checks, 1);
     expect(find.text('Receipt $_receiptId'), findsOneWidget);
     expect(find.text('Claim'), findsNothing);
     expect(store.refreshCalls, 1);
@@ -431,6 +589,7 @@ void main() {
   testWidgets(
       'ambiguous claim retries the same ID and keeps receipt if refresh fails',
       (tester) async {
+    var checks = 0;
     final bodies = <String>[];
     final api = await _client((request) async {
       if (request.method == 'GET') {
@@ -444,13 +603,18 @@ void main() {
       return _reply(_receipt);
     });
     final store = FakeEnergyStore();
-    await _open(tester, api, store);
+    await _open(tester, api, store, updatePolicy: _policy((_) async {
+      checks++;
+      return _reply(bodies.isEmpty ? _optionalUpdate : _requiredUpdate);
+    }));
     await tester.tap(find.text('Claim'));
     await tester.pumpAndSettle();
     expect(store.refreshCalls, 0);
     await tester.tap(find.text('Retry claim'));
     await tester.pumpAndSettle();
     expect(bodies, List.filled(2, jsonEncode({'reward_id': _id})));
+    expect(checks, 1);
+    expect(find.text('An update is available.'), findsOneWidget);
     expect(store.refreshCalls, 1);
     expect(find.text('Receipt $_receiptId'), findsOneWidget);
     expect(find.textContaining('Could not load rewards'), findsOneWidget);

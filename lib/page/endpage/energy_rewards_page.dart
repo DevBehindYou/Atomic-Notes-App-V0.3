@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:atomic_notes/api/atomic_notes_api.dart';
 import 'package:atomic_notes/api/energy_rewards.dart';
+import 'package:atomic_notes/api/reward_update_policy.dart';
 import 'package:atomic_notes/database/energy_store.dart';
 import 'package:atomic_notes/theme/atomic_colors.dart';
 import 'package:atomic_notes/theme/atomic_icons.dart';
@@ -13,17 +14,23 @@ import 'package:atomic_notes/ui/cards/atomic_card.dart';
 import 'package:atomic_notes/ui/feedback/progress.dart';
 import 'package:atomic_notes/ui/fields/atomic_text_field.dart';
 import 'package:atomic_notes/ui/headers/page_header.dart';
+import 'package:atomic_notes/utility/web_links.dart';
 import 'package:flutter/material.dart';
 
 /// Capture the sign-in at navigation time, before the route's first frame.
 class EnergyRewardsPage extends StatefulWidget {
-  EnergyRewardsPage({required this.api, required this.store})
+  EnergyRewardsPage(
+      {required this.api,
+      required this.store,
+      RewardUpdatePolicy? updatePolicy})
       : owner = api.currentUserId,
         revision = api.sessionRevision,
+        updatePolicy = updatePolicy ?? RewardUpdatePolicy.android,
         super(key: ValueKey((api, api.sessionRevision)));
 
   final ApiClient api;
   final EnergyStore store;
+  final RewardUpdatePolicy updatePolicy;
   final String? owner;
   final int revision;
 
@@ -39,17 +46,22 @@ class EnergyRewardsPage extends StatefulWidget {
 
 enum _Redemption { closed, editing, submitting, retry }
 
-class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
+class _EnergyRewardsPageState extends State<EnergyRewardsPage>
+    with WidgetsBindingObserver {
   final _scroll = ScrollController();
   final _code = TextEditingController();
   _Redemption _redemption = _Redemption.closed;
+  String? _retryCode;
   bool _invalidCode = false;
   final _claimed = <String>{};
   List<EnergyReward> _offers = const [];
   RewardReceipt? _receipt;
+  RewardUpdateNotice? _update;
+  int _admissionRevision = 0;
   bool _walletRefreshFailed = false;
   String? _error, _claiming, _unconfirmed;
   bool _loading = false;
+  bool get _updateRequired => _update?.isRequired == true;
   bool get _busy =>
       _loading || _claiming != null || _redemption == _Redemption.submitting;
   bool get _canStart =>
@@ -58,17 +70,63 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
   @override
   void initState() {
     super.initState();
-    widget.api.sessionChanges.addListener(_code.clear);
+    WidgetsBinding.instance.addObserver(this);
+    widget.api.sessionChanges.addListener(_clearCode);
     unawaited(_load());
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) _admissionRevision++;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _admissionRevision++;
+  }
+
+  @override
   void dispose() {
-    widget.api.sessionChanges.removeListener(_code.clear);
-    _code.clear();
+    WidgetsBinding.instance.removeObserver(this);
+    widget.api.sessionChanges.removeListener(_clearCode);
+    _clearCode();
     _code.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _clearCode() {
+    _retryCode = null;
+    _code.clear();
+  }
+
+  bool _canAdmit(EnergyRewardsPage page, int revision) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        page.current &&
+        _admissionRevision == revision &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        ModalRoute.isCurrentOf(context) != false;
+  }
+
+  Future<RewardReceipt?> _submit(
+    EnergyRewardsPage page,
+    Future<RewardReceipt> Function() send, {
+    required bool retryingReceipt,
+  }) async {
+    if (!retryingReceipt && page.updatePolicy.enabled) {
+      final revision = _admissionRevision;
+      if (!_canAdmit(page, revision)) return null;
+      final update = await page.updatePolicy.check();
+      if (!_canAdmit(page, revision)) return null;
+      setState(() => _update = update);
+      if (update?.isRequired == true) {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        return null;
+      }
+    }
+    return send();
   }
 
   Future<void> _load() async {
@@ -109,7 +167,16 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
     });
     late final RewardReceipt receipt;
     try {
-      receipt = await page.api.claimEnergyReward(reward.id);
+      final result = await _submit(
+        page,
+        () => page.api.claimEnergyReward(reward.id),
+        retryingReceipt: _unconfirmed == reward.id,
+      );
+      if (result == null) {
+        if (mounted && page.current) setState(() => _claiming = null);
+        return;
+      }
+      receipt = result;
       if (receipt.coins != reward.coins) {
         throw const FormatException('Unexpected reward amount');
       }
@@ -150,11 +217,12 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
     final page = widget;
     late final String code;
     try {
-      code = EnergyReward.normalizeCode(_code.text);
+      code = _retryCode ?? EnergyReward.normalizeCode(_code.text);
     } on FormatException {
       setState(() => _invalidCode = true);
       return;
     }
+    final previous = _redemption;
     FocusScope.of(context).unfocus();
     setState(() {
       _redemption = _Redemption.submitting;
@@ -163,7 +231,16 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
     });
     late final RewardReceipt receipt;
     try {
-      receipt = await page.api.redeemEnergyReward(code);
+      final result = await _submit(
+        page,
+        () => page.api.redeemEnergyReward(code),
+        retryingReceipt: previous == _Redemption.retry,
+      );
+      if (result == null) {
+        if (mounted && page.current) setState(() => _redemption = previous);
+        return;
+      }
+      receipt = result;
     } on Exception catch (error) {
       if (!mounted || !page.current) return;
       if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -174,7 +251,7 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
                 (error.statusCode == 400 && error.code == 'invalid_request') ||
                 (error.statusCode == 409 &&
                     error.code == 'reward_unavailable'))) {
-          _code.clear();
+          _clearCode();
           _redemption = _Redemption.editing;
           _error = error.statusCode == 400
               ? 'Check the reward code and try again.'
@@ -184,6 +261,7 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
           }
         } else {
           // Only the original code can recover a lost receipt.
+          _retryCode = code;
           _redemption = _Redemption.retry;
           _error = 'Redemption unconfirmed. Retry with the same code.';
         }
@@ -191,7 +269,7 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
       return;
     }
     if (mounted) {
-      _code.clear();
+      _clearCode();
       _redemption = _Redemption.closed;
     }
     await _confirm(page, receipt);
@@ -275,6 +353,7 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
                     const Text(
                         'Your sign-in changed. Reopen rewards from Atomic Energy.')
                   else ...[
+                    if (_update case final notice?) _updateNotice(notice),
                     if (_receipt case final receipt?) _confirmation(receipt),
                     if (_walletRefreshFailed)
                       const Text(
@@ -310,7 +389,11 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
         child: AtomicButton.text(
           label: 'Redeem code',
           onPressed: _canStart
-              ? () => setState(() => _redemption = _Redemption.editing)
+              ? () {
+                  if (_canStart) {
+                    setState(() => _redemption = _Redemption.editing);
+                  }
+                }
               : null,
         ),
       );
@@ -339,20 +422,26 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
         ),
       Wrap(children: [
         AtomicButton.tonal(
-          label:
-              _redemption == _Redemption.retry ? 'Retry redemption' : 'Redeem',
+          label: switch (_redemption) {
+            _Redemption.retry => 'Retry redemption',
+            _ when _updateRequired => 'Recheck and redeem',
+            _ => 'Redeem',
+          },
           busy: _redemption == _Redemption.submitting,
           onPressed: enabled ? () => unawaited(_redeem()) : null,
         ),
         AtomicButton.text(
           label: 'Cancel',
           onPressed: enabled
-              ? () => setState(() {
-                    _code.clear();
+              ? () {
+                  if (_busy || _unconfirmed != null) return;
+                  setState(() {
+                    _clearCode();
                     if (_redemption == _Redemption.retry) _error = null;
                     _invalidCode = false;
                     _redemption = _Redemption.closed;
-                  })
+                  });
+                }
               : null,
         ),
       ]),
@@ -371,7 +460,11 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
             const SizedBox(height: AtomicSpace.x3),
             AtomicButton.primary(
               key: ValueKey('claim-${reward.id}'),
-              label: _unconfirmed == reward.id ? 'Retry claim' : 'Claim',
+              label: _unconfirmed == reward.id
+                  ? 'Retry claim'
+                  : _updateRequired
+                      ? 'Recheck and claim'
+                      : 'Claim',
               busy: _claiming == reward.id,
               onPressed: _busy ||
                       _redemption == _Redemption.retry ||
@@ -382,6 +475,38 @@ class _EnergyRewardsPageState extends State<EnergyRewardsPage> {
                     },
             ),
           ]),
+        ),
+      );
+
+  Widget _updateNotice(RewardUpdateNotice notice) => Padding(
+        padding: const EdgeInsets.only(bottom: AtomicSpace.x4),
+        child: AtomicCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  notice.isRequired
+                      ? 'Update to use new rewards. Notes and recovery remain available.'
+                      : 'An update is available.',
+                  style: AtomicType.bodyMedium,
+                ),
+              ),
+              Tooltip(
+                message: notice.destination.toString(),
+                child: AtomicButton.text(
+                  label: 'View version ${notice.version} on GitHub',
+                  onPressed: () {
+                    if (identical(_update, notice) &&
+                        _canAdmit(widget, _admissionRevision)) {
+                      unawaited(WebLinks.open(notice.destination.toString()));
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       );
 
