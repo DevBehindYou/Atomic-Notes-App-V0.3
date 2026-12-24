@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:atomic_notes/api/operational_notices.dart';
 import 'package:atomic_notes/database/note.dart';
 import 'package:atomic_notes/database/notes_source.dart';
 import 'package:atomic_notes/page/notes_editor_page.dart';
@@ -22,6 +23,7 @@ import 'package:atomic_notes/ui/motion/editor_route.dart';
 import 'package:atomic_notes/ui/motion/entrance.dart';
 import 'package:atomic_notes/ui/overlays/atomic_sheet.dart';
 import 'package:atomic_notes/utility/component/atomic_brand.dart';
+import 'package:atomic_notes/utility/component/operational_notice_banner.dart';
 import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:atomic_notes/ui/cards/note_skeleton.dart';
 import 'package:atomic_notes/ui/cards/note_card.dart';
@@ -43,6 +45,7 @@ class HomePage extends StatefulWidget {
     this.now,
     this.headerActions = const [],
     this.back,
+    this.operationalNoticesClient,
   });
 
   /// Local clock used for the greeting; injectable for date/resume tests.
@@ -57,6 +60,9 @@ class HomePage extends StatefulWidget {
   /// stays free of the profile and notification state. Read once, when the
   /// page is built, like the rest of the header.
   final List<Widget> headerActions;
+
+  /// Optional client for anonymous public operational notices (CT48).
+  final OperationalNoticesClient? operationalNoticesClient;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -77,6 +83,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final ValueNotifier<DateTime> _greetingTime = ValueNotifier(
     _readClock(),
   );
+  late OperationalNoticesClient _noticesClient;
+  late bool _ownsNoticesClient;
+  final ValueNotifier<List<OperationalNotice>> _visibleNotices = ValueNotifier(
+    const [],
+  );
+  List<OperationalNotice> _loadedNotices = const [];
+  final Set<String> _dismissedNotices = {};
+  DateTime? _noticesServerTime;
+  DateTime? _noticesFetchedAt;
+  int _noticeRequestId = 0;
   bool _visible = false;
   bool _foreground = true;
 
@@ -127,6 +143,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    _ownsNoticesClient = widget.operationalNoticesClient == null;
+    _noticesClient =
+        widget.operationalNoticesClient ?? OperationalNoticesClient();
     WidgetsBinding.instance.addObserver(this);
     widget.back?._handler = _handleBack;
     // A screen opened afresh starts with the newest filter, an empty search and nothing selected.
@@ -137,6 +156,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _controller.offset > 0;
       if (scrolled != _scrolled.value) _scrolled.value = scrolled;
     });
+    final notices = ValueListenableBuilder<List<OperationalNotice>>(
+      valueListenable: _visibleNotices,
+      builder: (context, items, _) => OperationalNoticeList(
+        notices: items,
+        onDismiss: _dismissNotice,
+      ),
+    );
     final strip = _StatusSection(
       key: _stripKey,
       time: _greetingTime,
@@ -161,6 +187,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Expanded(
           child: _Feed(
             controller: _controller,
+            notices: notices,
             strip: strip,
             pinChips: true,
             onEdit: _editNote,
@@ -175,12 +202,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ],
       // No controller of its own: the grid scrolls through the NestedScrollView's.
       body: _Feed(
+        notices: notices,
         strip: strip,
         pinChips: false,
         onEdit: _editNote,
         onShowAll: _showAll,
       ),
     );
+    if (_foreground) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _foreground) unawaited(_refreshOperationalNotices());
+      });
+    }
   }
 
   @override
@@ -203,12 +236,71 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       widget.back?._handler = _handleBack;
     }
+    if (oldWidget.operationalNoticesClient != widget.operationalNoticesClient) {
+      if (_ownsNoticesClient) _noticesClient.dispose();
+      _ownsNoticesClient = widget.operationalNoticesClient == null;
+      _noticesClient =
+          widget.operationalNoticesClient ?? OperationalNoticesClient();
+      _noticeRequestId++;
+      _loadedNotices = const [];
+      _noticesServerTime = null;
+      _noticesFetchedAt = null;
+      _publishVisibleNotices();
+      if (_foreground) unawaited(_refreshOperationalNotices());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    if (_foreground && _visible) _greetingTime.value = _readClock();
+    final resumed = state == AppLifecycleState.resumed;
+    _foreground = resumed;
+    if (resumed && _visible) _greetingTime.value = _readClock();
+    if (resumed) {
+      _pruneExpiredNotices();
+      unawaited(_refreshOperationalNotices());
+    }
+  }
+
+  void _pruneExpiredNotices() {
+    final serverTime = _noticesServerTime;
+    final fetchedAt = _noticesFetchedAt;
+    if (serverTime == null || fetchedAt == null || _loadedNotices.isEmpty) {
+      return;
+    }
+    final elapsed = _noticesClient.nowUtc().difference(fetchedAt);
+    final estimatedServerNow =
+        elapsed.isNegative ? serverTime : serverTime.add(elapsed);
+    final remaining = _loadedNotices
+        .where((notice) => !notice.isExpiredAt(estimatedServerNow))
+        .toList(growable: false);
+    if (remaining.length != _loadedNotices.length) {
+      _loadedNotices = remaining;
+      _publishVisibleNotices();
+    }
+  }
+
+  Future<void> _refreshOperationalNotices() async {
+    final requestId = ++_noticeRequestId;
+    final feed = await _noticesClient.fetchFeed();
+    if (!mounted || requestId != _noticeRequestId) return;
+    _noticesServerTime = feed.serverTime;
+    _noticesFetchedAt =
+        feed.serverTime == null ? null : _noticesClient.nowUtc();
+    _loadedNotices = feed.notices;
+    _publishVisibleNotices();
+  }
+
+  void _dismissNotice(OperationalNotice notice) {
+    if (_dismissedNotices.add(notice.dismissKey)) {
+      _publishVisibleNotices();
+    }
+  }
+
+  void _publishVisibleNotices() {
+    final shown = _loadedNotices
+        .where((notice) => !_dismissedNotices.contains(notice.dismissKey))
+        .toList(growable: false);
+    _visibleNotices.value = shown;
   }
 
   bool _handleBack() {
@@ -298,6 +390,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.back?._handler == _handleBack) widget.back?._handler = null;
+    _noticeRequestId++;
+    if (_ownsNoticesClient) _noticesClient.dispose();
+    _visibleNotices.dispose();
     _greetingTime.dispose();
     _controller.dispose();
     _searchCtrl.dispose();
@@ -1117,6 +1212,7 @@ class _SortOption extends StatelessWidget {
 class _Feed extends StatelessWidget {
   const _Feed({
     this.controller,
+    required this.notices,
     required this.strip,
     required this.pinChips,
     required this.onEdit,
@@ -1125,6 +1221,7 @@ class _Feed extends StatelessWidget {
 
   /// Null inside the short-screen layout, where the NestedScrollView drives the scrolling.
   final ScrollController? controller;
+  final Widget notices;
   final Widget strip;
   final bool pinChips;
   final _EditNote onEdit;
@@ -1141,6 +1238,7 @@ class _Feed extends StatelessWidget {
       child: CustomScrollView(
         controller: controller,
         slivers: [
+          SliverToBoxAdapter(child: notices),
           SliverToBoxAdapter(child: strip),
           if (pinChips)
             PinnedHeaderSliver(
