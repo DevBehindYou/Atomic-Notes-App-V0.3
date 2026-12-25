@@ -617,5 +617,194 @@ void main() {
       expect(find.byTooltip('New note'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('operational notice expires while Home stays foreground',
+        (tester) async {
+      var now = DateTime.utc(2026, 12, 25, 10);
+      final client = OperationalNoticesClient.forTest(
+        baseUrl: _base,
+        clock: () => now,
+        openClient: () => MockClient((_) async => _feedResponse([
+              _noticeJson(
+                title: 'Expiring incident',
+                endsAt: '2026-12-25T10:00:03.000Z',
+              ),
+            ])),
+      );
+      await _mountHome(tester, client);
+      expect(find.text('Expiring incident'), findsOneWidget);
+      now = now.add(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Expiring incident'), findsNothing);
+    });
+
+    testWidgets(
+        'two notices expire sequentially against server-relative time without polling',
+        (tester) async {
+      var requests = 0;
+      // Local clock lags server_time by 2 hours; expiry must track server time.
+      var deviceClock = DateTime.utc(2026, 12, 25, 8);
+      final client = OperationalNoticesClient.forTest(
+        baseUrl: _base,
+        clock: () => deviceClock,
+        openClient: () => MockClient((_) async {
+          requests++;
+          return _feedResponse([
+            _noticeJson(
+              surface: 'android',
+              revision: 1,
+              title: 'Later notice',
+              endsAt: '2026-12-25T10:00:08.000Z',
+            ),
+            _noticeJson(
+              surface: 'all',
+              revision: 2,
+              title: 'Earlier notice',
+              endsAt: '2026-12-25T10:00:03.000Z',
+            ),
+          ]);
+        }),
+      );
+      await _mountHome(tester, client);
+      expect(requests, 1);
+      expect(find.text('Earlier notice'), findsOneWidget);
+      expect(find.text('Later notice'), findsOneWidget);
+
+      deviceClock = deviceClock.add(const Duration(milliseconds: 2999));
+      await tester.pump(const Duration(milliseconds: 2999));
+      expect(find.text('Earlier notice'), findsOneWidget);
+      expect(find.text('Later notice'), findsOneWidget);
+
+      deviceClock = deviceClock.add(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('Earlier notice'), findsNothing);
+      expect(find.text('Later notice'), findsOneWidget);
+      expect(requests, 1);
+
+      deviceClock = deviceClock.add(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Later notice'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-operational-notices')),
+        findsNothing,
+      );
+      expect(requests, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'dismissal, feed replacement, pause/resume, and disposal manage the single expiry timer cleanly',
+        (tester) async {
+      var requests = 0;
+      var now = DateTime.utc(2026, 12, 25, 10);
+      var responseFactory = () => Future<http.Response>.value(
+            _feedResponse([
+              _noticeJson(
+                surface: 'android',
+                revision: 1,
+                title: 'Dismiss first',
+                endsAt: '2026-12-25T10:00:03.000Z',
+              ),
+              _noticeJson(
+                surface: 'all',
+                revision: 2,
+                title: 'Keep second',
+                endsAt: '2026-12-25T10:00:08.000Z',
+              ),
+            ]),
+          );
+      final client = OperationalNoticesClient.forTest(
+        baseUrl: _base,
+        clock: () => now,
+        openClient: () => MockClient((_) {
+          requests++;
+          return responseFactory();
+        }),
+      );
+      await _mountHome(tester, client);
+      expect(requests, 1);
+      expect(find.text('Dismiss first'), findsOneWidget);
+      expect(find.text('Keep second'), findsOneWidget);
+
+      // Dismiss the earlier notice; later notice remains until its deadline.
+      await tester.tap(
+        find.bySemanticsLabel('Dismiss notice: Dismiss first'),
+      );
+      await tester.pump();
+      expect(find.text('Dismiss first'), findsNothing);
+      expect(find.text('Keep second'), findsOneWidget);
+
+      now = now.add(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Keep second'), findsOneWidget);
+      expect(requests, 1);
+
+      // Replace the feed with an earlier notice; old timer is cancelled and
+      // rescheduled to the new earliest expiry.
+      const replacementServerTime = '2026-12-25T10:00:04.000Z';
+      responseFactory = () => Future<http.Response>.value(
+            _feedResponse(
+              [
+                _noticeJson(
+                  surface: 'android',
+                  revision: 3,
+                  title: 'Replaced sooner',
+                  endsAt: '2026-12-25T10:00:06.000Z',
+                ),
+                _noticeJson(
+                  surface: 'all',
+                  revision: 4,
+                  title: 'Replaced later',
+                  endsAt: '2026-12-25T10:00:20.000Z',
+                ),
+              ],
+              serverTime: replacementServerTime,
+            ),
+          );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(requests, 2);
+      expect(find.text('Replaced sooner'), findsOneWidget);
+      expect(find.text('Replaced later'), findsOneWidget);
+
+      // Pause cancels the foreground timer; advancing while paused does not
+      // trigger background expiry work, and resume prunes immediately even
+      // before the refresh completes.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      final pendingResume = Completer<http.Response>();
+      responseFactory = () => pendingResume.future;
+      now = now.add(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Replaced sooner'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(requests, 3);
+      expect(find.text('Replaced sooner'), findsNothing);
+      expect(find.text('Replaced later'), findsOneWidget);
+
+      // Complete resume refresh with another active notice, then dispose while
+      // its expiry timer is still pending (test framework fails on leaked timers).
+      pendingResume.complete(
+        _feedResponse(
+          [
+            _noticeJson(
+              surface: 'android',
+              revision: 5,
+              title: 'Pending on dispose',
+              endsAt: '2026-12-25T10:00:30.000Z',
+            ),
+          ],
+          serverTime: '2026-12-25T10:00:07.000Z',
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Pending on dispose'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(tester.takeException(), isNull);
+    });
   });
 }

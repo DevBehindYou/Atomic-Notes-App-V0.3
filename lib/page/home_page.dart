@@ -28,7 +28,7 @@ import 'package:atomic_notes/ui/overlays/atomic_snack_bar.dart';
 import 'package:atomic_notes/ui/cards/note_skeleton.dart';
 import 'package:atomic_notes/ui/cards/note_card.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, mapEquals, setEquals;
+    show ValueListenable, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -92,6 +92,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final Set<String> _dismissedNotices = {};
   DateTime? _noticesServerTime;
   DateTime? _noticesFetchedAt;
+  Timer? _noticeExpiryTimer;
   int _noticeRequestId = 0;
   bool _visible = false;
   bool _foreground = true;
@@ -237,6 +238,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       widget.back?._handler = _handleBack;
     }
     if (oldWidget.operationalNoticesClient != widget.operationalNoticesClient) {
+      _cancelNoticeExpiryTimer();
       if (_ownsNoticesClient) _noticesClient.dispose();
       _ownsNoticesClient = widget.operationalNoticesClient == null;
       _noticesClient =
@@ -258,25 +260,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (resumed) {
       _pruneExpiredNotices();
       unawaited(_refreshOperationalNotices());
+    } else {
+      _cancelNoticeExpiryTimer();
     }
   }
 
-  void _pruneExpiredNotices() {
+  DateTime? _estimatedServerNow() {
     final serverTime = _noticesServerTime;
     final fetchedAt = _noticesFetchedAt;
-    if (serverTime == null || fetchedAt == null || _loadedNotices.isEmpty) {
-      return;
-    }
+    if (serverTime == null || fetchedAt == null) return null;
     final elapsed = _noticesClient.nowUtc().difference(fetchedAt);
-    final estimatedServerNow =
-        elapsed.isNegative ? serverTime : serverTime.add(elapsed);
-    final remaining = _loadedNotices
-        .where((notice) => !notice.isExpiredAt(estimatedServerNow))
-        .toList(growable: false);
-    if (remaining.length != _loadedNotices.length) {
-      _loadedNotices = remaining;
-      _publishVisibleNotices();
+    return elapsed.isNegative ? serverTime : serverTime.add(elapsed);
+  }
+
+  void _cancelNoticeExpiryTimer() {
+    _noticeExpiryTimer?.cancel();
+    _noticeExpiryTimer = null;
+  }
+
+  void _pruneExpiredNotices({bool publish = true}) {
+    final serverNow = _estimatedServerNow();
+    if (serverNow != null && _loadedNotices.isNotEmpty) {
+      final remaining = _loadedNotices
+          .where((notice) => !notice.isExpiredAt(serverNow))
+          .toList(growable: false);
+      if (remaining.length != _loadedNotices.length) {
+        _loadedNotices = remaining;
+      }
     }
+    if (publish) _publishVisibleNotices(serverNow: serverNow);
   }
 
   Future<void> _refreshOperationalNotices() async {
@@ -287,20 +299,49 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _noticesFetchedAt =
         feed.serverTime == null ? null : _noticesClient.nowUtc();
     _loadedNotices = feed.notices;
-    _publishVisibleNotices();
+    _pruneExpiredNotices();
   }
 
   void _dismissNotice(OperationalNotice notice) {
     if (_dismissedNotices.add(notice.dismissKey)) {
-      _publishVisibleNotices();
+      _pruneExpiredNotices();
     }
   }
 
-  void _publishVisibleNotices() {
+  void _publishVisibleNotices({DateTime? serverNow}) {
     final shown = _loadedNotices
         .where((notice) => !_dismissedNotices.contains(notice.dismissKey))
         .toList(growable: false);
-    _visibleNotices.value = shown;
+    if (!listEquals(_visibleNotices.value, shown)) {
+      _visibleNotices.value = shown;
+    }
+    _scheduleNoticeExpiry(serverNow: serverNow);
+  }
+
+  void _scheduleNoticeExpiry({DateTime? serverNow}) {
+    _cancelNoticeExpiryTimer();
+    if (!mounted || !_foreground) return;
+    final now = serverNow ?? _estimatedServerNow();
+    if (now == null) return;
+    DateTime? earliestEndsAt;
+    for (final notice in _visibleNotices.value) {
+      final endsAt = notice.endsAt;
+      if (endsAt == null) continue;
+      if (earliestEndsAt == null || endsAt.isBefore(earliestEndsAt)) {
+        earliestEndsAt = endsAt;
+      }
+    }
+    if (earliestEndsAt == null) return;
+    final delay = earliestEndsAt.difference(now);
+    if (delay > Duration.zero) {
+      _noticeExpiryTimer = Timer(delay, _onNoticeExpiry);
+    }
+  }
+
+  void _onNoticeExpiry() {
+    _noticeExpiryTimer = null;
+    if (!mounted || !_foreground) return;
+    _pruneExpiredNotices();
   }
 
   bool _handleBack() {
@@ -391,6 +432,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.back?._handler == _handleBack) widget.back?._handler = null;
     _noticeRequestId++;
+    _cancelNoticeExpiryTimer();
     if (_ownsNoticesClient) _noticesClient.dispose();
     _visibleNotices.dispose();
     _greetingTime.dispose();
