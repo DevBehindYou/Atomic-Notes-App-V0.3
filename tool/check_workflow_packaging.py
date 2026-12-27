@@ -108,7 +108,7 @@ FORBIDDEN = {'\t': 'tab', '\r': 'carriage return', '\x85': 'next line',
              '\ufeff': 'byte order mark'}
 
 TOP_KEYS = {'name', 'on', 'permissions', 'concurrency', 'jobs'}
-JOB_KEYS = {'name', 'if', 'runs-on', 'timeout-minutes', 'defaults', 'env',
+JOB_KEYS = {'name', 'if', 'needs', 'runs-on', 'timeout-minutes', 'defaults', 'env',
             'strategy', 'environment', 'steps'}
 STEP_KEYS = {'name', 'id', 'if', 'uses', 'run', 'with', 'env', 'shell',
              'continue-on-error'}
@@ -515,6 +515,15 @@ def _job(job_id, body, where):
                     _single(sub, sub_value, sub_line, sub_sub, f'{where} strategy')
         elif key == 'environment' and not value:
             _mapping(key, value, line, sub_body, 6, where, {'name', 'url'})
+        elif key == 'needs':
+            if value.startswith('[') and value.endswith(']') and not _meaningful(sub_body):
+                items = [item.strip() for item in value[1:-1].split(',')]
+                if not items or not all(JOB_ID.fullmatch(item) for item in items):
+                    _fail(where, line, f'`needs` list has invalid job id: {value}')
+            else:
+                needed = _single(key, value, line, sub_body, where)
+                if not JOB_ID.fullmatch(needed):
+                    _fail(where, line, f'`needs` job id is invalid: {needed}')
         else:
             _single(key, value, line, sub_body, where)
     if steps is None:
