@@ -328,8 +328,7 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
                                 const SizedBox(height: AtomicSpace.x3),
                                 AtomicButton.primary(
                                   key: const ValueKey('cloud-notes-sync'),
-                                  label:
-                                      'Sync now · $cost energy per charged upload batch',
+                                  label: 'Sync now',
                                   icon: AtomicIcons.refresh,
                                   size: AtomicButtonSize.large,
                                   expand: true,

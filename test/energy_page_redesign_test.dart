@@ -23,6 +23,7 @@ import 'package:atomic_notes/ui/motion/odometer.dart';
 import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
 import 'package:atomic_notes/utility/component/energy_popup.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_energy_store.dart';
@@ -1420,5 +1421,32 @@ void main() {
         });
       }
     }
+
+    testWidgets('phone balances share one compact row with bundled fonts',
+        (tester) async {
+      await tester.runAsync(() async {
+        final fonts = FontLoader('Figtree');
+        for (final weight in ['Light', 'Regular', 'Medium', 'SemiBold']) {
+          fonts.addFont(rootBundle.load('assets/fonts/Figtree-$weight.ttf'));
+        }
+        await fonts.load();
+      });
+      EnergyService.instance.debugSet(
+          wallet: const Wallet(
+              coins: 7, energy: 120, energyCap: 120, lastDailyGrantAt: null));
+      for (final width in [320.0, 393.0]) {
+        await open(tester, width: width, theme: AtomicTheme.dark);
+        final power = tester.getRect(find.text('120 / 120'));
+        final coins = tester.getRect(find.text('7'));
+        expect(power.right, lessThan(coins.left));
+        expect(power.center.dy, closeTo(coins.center.dy, 1));
+        expect(find.byType(VerticalDivider), findsOneWidget);
+        final card = find.byKey(const ValueKey('energy-popup'));
+        expect(tester.getSize(card).height, lessThan(190));
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byKey(const ValueKey('energy-popup-dismiss')));
+        await tester.pumpAndSettle();
+      }
+    });
   });
 }

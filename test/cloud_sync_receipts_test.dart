@@ -125,7 +125,7 @@ void main() {
         ..cloudNotes = 0;
       await _mountCloud(tester, source);
       final button =
-          find.textContaining(uploadAll ? 'Upload all ·' : 'Sync now ·');
+          uploadAll ? find.textContaining('Upload all ·') : find.text('Sync now');
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
