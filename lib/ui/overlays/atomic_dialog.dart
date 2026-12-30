@@ -195,19 +195,11 @@ Future<T?> showAtomicDialog<T>({
   bool destructive = false,
   required List<AtomicDialogAction<T>> actions,
   bool barrierDismissible = true,
-}) {
-  final c = context.colors;
-  final reduced = AtomicMotion.reduced(context);
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: barrierDismissible,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: c.scrim,
-    transitionDuration:
-        reduced ? AtomicMotion.reducedFade : const Duration(milliseconds: 200),
-    pageBuilder: (context, _, __) => PopScope(
-      canPop: barrierDismissible,
-      child: AtomicDialog<T>(
+}) =>
+    showAtomicDialogBuilder<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (_) => AtomicDialog<T>(
         title: title,
         body: body,
         content: content,
@@ -215,6 +207,28 @@ Future<T?> showAtomicDialog<T>({
         destructive: destructive,
         actions: actions,
       ),
+    );
+
+/// Keep the same modal route, back guard and motion while a dialog changes
+/// from a confirmation to a progress view.
+Future<T?> showAtomicDialogBuilder<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  required bool barrierDismissible,
+  Color? barrierColor,
+}) {
+  final c = context.colors;
+  final reduced = AtomicMotion.reduced(context);
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: barrierColor ?? c.scrim,
+    transitionDuration:
+        reduced ? AtomicMotion.reducedFade : const Duration(milliseconds: 200),
+    pageBuilder: (context, _, __) => PopScope(
+      canPop: barrierDismissible,
+      child: builder(context),
     ),
     transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(

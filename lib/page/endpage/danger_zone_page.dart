@@ -9,6 +9,7 @@ import 'package:atomic_notes/theme/atomic_type.dart';
 import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/cards/atomic_card.dart';
 import 'package:atomic_notes/ui/feedback/atomic_banner.dart';
+import 'package:atomic_notes/ui/feedback/progress.dart';
 import 'package:atomic_notes/ui/headers/page_header.dart';
 import 'package:atomic_notes/ui/motion/slide_to_confirm.dart';
 import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
@@ -143,15 +144,11 @@ class _DangerZoneViewState extends State<_DangerZoneView> {
     final pending = cubit.state.unsynced;
     final local = scope == _WipeScope.local;
     try {
-      await showAtomicDialog<void>(
+      await showAtomicDialogBuilder<void>(
         context: context,
-        title: scope.title,
-        body: scope.body,
-        icon: scope.icon,
-        destructive: true,
         barrierDismissible: false,
-        actions: const [],
-        content: _WipeConfirmation(
+        barrierColor: const Color(0xCC010101),
+        builder: (_) => _WipeConfirmation(
           scope: scope,
           pending: local ? pending : 0,
           onConfirmed: () async {
@@ -362,6 +359,53 @@ class _WipeConfirmationState extends State<_WipeConfirmation> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final scope = widget.scope;
+    if (_locked) {
+      return Dialog(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        shape:
+            const RoundedRectangleBorder(borderRadius: AtomicRadius.xLargeAll),
+        insetPadding: const EdgeInsets.all(AtomicSpace.x6),
+        constraints: const BoxConstraints(maxWidth: AtomicDialog.maxWidth),
+        child: SingleChildScrollView(
+          key: const ValueKey('danger-removal-progress'),
+          padding: const EdgeInsets.all(AtomicSpace.x6),
+          child: Row(
+            children: [
+              ExcludeSemantics(
+                child: ProgressRing(stationary: AtomicMotion.reduced(context)),
+              ),
+              const SizedBox(width: AtomicSpace.x4),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    scope == _WipeScope.cloud
+                        ? 'Removing cloud notes…'
+                        : 'Removing local notes…',
+                    style:
+                        AtomicType.titleMedium.copyWith(color: c.textPrimary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return AtomicDialog<void>(
+      title: scope.title,
+      body: scope.body,
+      icon: scope.icon,
+      destructive: true,
+      actions: const [],
+      content: _controls(context),
+    );
+  }
+
+  Widget _controls(BuildContext context) {
+    final c = context.colors;
+    final scope = widget.scope;
     final pending = widget.pending;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -385,37 +429,26 @@ class _WipeConfirmationState extends State<_WipeConfirmation> {
         Text('Slide to ${scope.label.toLowerCase()}',
             style: AtomicType.labelLarge.copyWith(color: c.textPrimary)),
         const SizedBox(height: AtomicSpace.x2),
-        IgnorePointer(
-          ignoring: _locked,
-          child: SlideToConfirm(
-            label: scope.label.toLowerCase(),
-            target: scope,
-            allowAlternativeActivation: false,
-            onConfirmed: _confirm,
-          ),
+        SlideToConfirm(
+          label: scope.label.toLowerCase(),
+          target: scope,
+          allowAlternativeActivation: false,
+          onConfirmed: _confirm,
         ),
-        if (_locked) ...[
-          const SizedBox(height: AtomicSpace.x2),
-          Semantics(
-            liveRegion: true,
-            child: Text('Removing notes…',
-                style: AtomicType.bodyMedium.copyWith(color: c.textPrimary)),
-          ),
-        ],
         const SizedBox(height: AtomicSpace.x2),
-        AtomicButton.text(
-          label: 'Review removal',
-          onPressed: _locked ? null : _review,
-        ),
         if (_reviewed)
           AtomicButton.danger(
             label: scope.label,
-            busy: _locked,
-            onPressed: _locked ? null : _confirm,
+            onPressed: _confirm,
           ),
-        AtomicButton.text(
-          label: 'Cancel',
-          onPressed: _locked ? null : _cancel,
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: AtomicSpace.x2,
+          children: [
+            if (!_reviewed)
+              AtomicButton.text(label: 'Review removal', onPressed: _review),
+            AtomicButton.text(label: 'Cancel', onPressed: _cancel),
+          ],
         ),
       ],
     );
