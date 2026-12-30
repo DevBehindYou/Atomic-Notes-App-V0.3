@@ -234,7 +234,7 @@ void main() {
   });
   tearDownAll(() async {
     if (configuredOrigin.isNotEmpty) {
-      final proof = const bool.fromEnvironment('ATOMIC_MANUAL_FIXTURE')
+      const proof = bool.fromEnvironment('ATOMIC_MANUAL_FIXTURE')
           ? 'ci-manual-wire-proof.json'
           : 'ci-wire-proof.json';
       await File(proof).writeAsString(jsonEncode({
