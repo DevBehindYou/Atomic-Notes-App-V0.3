@@ -8,6 +8,9 @@ on:
       - 'assets/**'
       - 'pubspec.*'
       - '.github/workflows/staging-android.yml'
+      - '.github/workflows/release-android.yml'
+      - 'tools/verify_release_identity.py'
+      - 'tools/test_release_identity.py'
       - 'tools/test_staging_android_version.py'
       - 'tools/verify_android_launcher.py'
   workflow_dispatch:
@@ -57,7 +60,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check split APK provenance regressions
-        run: python3 tools/test_staging_android_version.py
+        run: |
+          python3 tools/test_staging_android_version.py
+          python3 tools/test_release_identity.py
 
   compile:
     name: Package isolation (${{ matrix.mode }})
@@ -108,9 +113,9 @@ jobs:
             apk="build/app/outputs/flutter-apk/app-arm64-v8a-$BUILD_MODE.apk"
             "$AAPT" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
             "$APKANALYZER" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
-            package=com.notes.atomic
-            label=Atomic
-            if [ "$BUILD_MODE" = debug ]; then label='Atomic Test'; fi
+            package=com.notes.atomic.v03
+            label='Atomic Notes'
+            if [ "$BUILD_MODE" = debug ]; then package=com.notes.atomic; label='Atomic Test'; fi
             if [ "$staging" = true ]; then package=com.notes.atomic.staging; label='Atomic Staging'; fi
             grep -F "package: name='$package' " "$RUNNER_TEMP/badging.txt"
             grep -Fx "application-label:'$label'" "$RUNNER_TEMP/badging.txt"
