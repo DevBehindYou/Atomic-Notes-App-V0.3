@@ -7,6 +7,7 @@ import 'package:atomic_notes/ui/buttons/atomic_button.dart';
 import 'package:atomic_notes/ui/motion/slide_to_confirm.dart';
 import 'package:atomic_notes/ui/overlays/atomic_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_notes_source.dart';
@@ -148,8 +149,18 @@ void main() {
         (tester) async {
       final semantics = tester.ensureSemantics();
       try {
+        await tester.runAsync(() async {
+          final fonts = FontLoader('Figtree');
+          for (final weight in ['Regular', 'Medium', 'SemiBold']) {
+            fonts.addFont(rootBundle.load('assets/fonts/Figtree-$weight.ttf'));
+          }
+          await fonts.load();
+        });
         final source = _Source()..cloudGate = Completer<WipeOutcome>();
-        await _open(tester, source, _cloud);
+        await _open(tester, source, _cloud,
+            screen: drag ? const Size(393, 894) : const Size(320, 480),
+            textScaler:
+                drag ? TextScaler.noScaling : const TextScaler.linear(2));
         if (drag) {
           final thumb = find.byKey(SlideToConfirm.thumbKey);
           await tester.ensureVisible(thumb);
@@ -164,10 +175,26 @@ void main() {
         }
         await tester.pump();
 
-        final progress = find.text('Removing notes…');
+        final progress = find.text('Removing cloud notes…');
         await tester.ensureVisible(progress);
         await tester.pump();
         expect(tester.getSemantics(progress), isSemantics(isLiveRegion: true));
+        expect(find.byType(SlideToConfirm), findsNothing);
+        expect(find.text('Working…'), findsNothing);
+        expect(find.text(_review), findsNothing);
+        expect(find.text('Cancel'), findsNothing);
+        expect(
+          tester
+              .getSize(find.byKey(const ValueKey('danger-removal-progress')))
+              .height,
+          lessThan(drag ? 120 : 200),
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(progress, findsOneWidget);
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pump();
+        expect(progress, findsOneWidget);
         expect(source.cloudCalls, 1);
         source.cloudGate!.complete(const WipeOutcome(false, 'Not signed in.'));
         await tester.pumpAndSettle();
@@ -285,20 +312,22 @@ void main() {
       final confirm = _dialogText(_local);
       await tester.ensureVisible(confirm);
       await tester.pumpAndSettle();
+      final lateDrag = tester
+          .widget<SlideToConfirm>(find.byType(SlideToConfirm))
+          .onConfirmed;
       tester.semantics.tap(find.semantics.byLabel(_local));
-      await tester.pump();
       await tester.drag(
           find.byKey(SlideToConfirm.thumbKey), const Offset(600, 0),
           warnIfMissed: false);
       await tester.pump();
+      await lateDrag();
+      await tester.pump();
 
       expect(source.localCalls, 1);
       expect(source.cloudCalls, 0);
-      expect(
-          tester
-              .widget<AtomicButton>(find.widgetWithText(AtomicButton, 'Cancel'))
-              .onPressed,
-          isNull);
+      expect(find.text('Removing local notes…'), findsOneWidget);
+      expect(find.byType(SlideToConfirm), findsNothing);
+      expect(find.text('Cancel'), findsNothing);
 
       source.localGate!.complete(1);
       await tester.pumpAndSettle();
