@@ -74,7 +74,7 @@ void main() {
       final source = _Counts()..answers.add(Future.value(71));
       final cubit = _cubit(source);
       await cubit.check();
-      await cubit.sync(uploadAll: false);
+      await cubit.sync();
       expect(cubit.state.checkedAt, isNotNull);
       expect(cubit.state.lastReport, isNotNull);
       source.retire(sessionOnly: sessionOnly);
@@ -188,7 +188,7 @@ void main() {
     final source = _Counts()..answers.add(Future.value(2));
     final cubit = _cubit(source);
     await cubit.check();
-    await cubit.sync(uploadAll: false);
+    await cubit.sync();
     final before = cubit.state;
     source.changeBehindTheScenes(() => source.all.add(syncedNote('another')));
     expect(cubit.state.onDevice, 2);

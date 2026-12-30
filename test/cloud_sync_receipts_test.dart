@@ -19,7 +19,7 @@ class _SyncBox implements Box<bool> {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Reports extends FakeNotesSource implements SyncReportSource {
+class _Reports extends FakeNotesSource implements ManualSyncSource {
   _Reports(this.report) : super(notes: [syncedNote('fixture')]) {
     cloudNotes = 1;
   }
@@ -43,10 +43,10 @@ class _Reports extends FakeNotesSource implements SyncReportSource {
   }
 
   @override
-  Future<int> markAllForUpload() async {
+  Future<SyncAttemptReport> syncManually() async {
     if (throwOnMark) throw StateError('fixture marking failure');
     if (markGate != null) await markGate!.future;
-    return super.markAllForUpload();
+    return syncWithReport(instant: true);
   }
 
   void changeSession() {
@@ -99,7 +99,7 @@ Future<void> _showReceipt(WidgetTester tester, _Reports source,
     {double textScale = 1}) async {
   await _mountCloud(tester, source, textScale: textScale);
   final context = tester.element(find.byType(Scaffold).first);
-  await context.read<CloudNotesCubit>().sync(uploadAll: false);
+  await context.read<CloudNotesCubit>().sync();
   await tester.pumpAndSettle();
 }
 
@@ -117,22 +117,22 @@ void main() {
     expect(source.syncCalls, 0);
   });
 
-  for (final uploadAll in [false, true]) {
+  for (final cloud in [0, 1]) {
     testWidgets(
-        'the visible sync action displays its own receipt (uploadAll=$uploadAll)',
+        'the visible sync action displays its own receipt (cloud=$cloud)',
         (tester) async {
       final source = _Reports(report(operations: [operation('a')]))
-        ..cloudNotes = 0;
+        ..cloudNotes = cloud;
       await _mountCloud(tester, source);
-      final button =
-          uploadAll ? find.textContaining('Upload all ·') : find.text('Sync now');
+      expect(find.textContaining('Upload all'), findsNothing);
+      final button = find.text('Sync now');
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('Net upload cost'), findsOneWidget);
       expect(source.reportCalls, 1);
       expect(source.reportInstant, isTrue);
-      expect(source.markAllCalls, uploadAll ? 1 : 0);
+      expect(source.markAllCalls, 0);
       expect(source.syncCalls, 0);
     });
   }
@@ -196,6 +196,7 @@ void main() {
   testWidgets('receive-only cost is distinct from an offline attempt',
       (tester) async {
     await _showReceipt(tester, _Reports(report()));
+    expect(find.text('Nothing to upload'), findsOneWidget);
     expect(find.text('No upload was sent. No upload energy was charged.'),
         findsOneWidget);
   });
@@ -222,24 +223,24 @@ void main() {
       final cubit = CloudNotesCubit(source: source);
       addTearDown(cubit.close);
       addTearDown(source.dispose);
-      expect(await cubit.sync(uploadAll: false), isNull);
+      expect(await cubit.sync(), isNull);
       expect(source.reportCalls, 1);
       expect(cubit.state.working, isFalse);
     });
   }
 
-  test('session change during upload-all marking prevents sync in new session',
+  test('session change during manual preflight suppresses late receipt',
       () async {
     final source = _Reports(report(operations: [operation('a')]))
       ..markGate = Completer<void>();
     final cubit = CloudNotesCubit(source: source);
     addTearDown(cubit.close);
     addTearDown(source.dispose);
-    final syncing = cubit.sync(uploadAll: true);
+    final syncing = cubit.sync();
     source.changeSession();
     source.markGate!.complete();
     expect(await syncing, isNull);
-    expect(source.reportCalls, 0);
+    expect(source.reportCalls, 1);
     expect(source.syncCalls, 0);
     expect(cubit.state.working, isFalse);
   });
@@ -250,7 +251,7 @@ void main() {
     final cubit = CloudNotesCubit(source: source);
     addTearDown(cubit.close);
     addTearDown(source.dispose);
-    final syncing = cubit.sync(uploadAll: false);
+    final syncing = cubit.sync();
     source.changeSession();
     source.reportGate!.complete();
     expect(await syncing, isNull);
@@ -294,7 +295,7 @@ void main() {
       final cubit = CloudNotesCubit(source: source);
       addTearDown(cubit.close);
       addTearDown(source.dispose);
-      expect((await cubit.sync(uploadAll: marking))?.text,
+      expect((await cubit.sync())?.text,
           'Sync could not finish. Your notes remain on this device.');
       expect(cubit.state.working, isFalse);
       expect(cubit.state.lastReport, isNull);
@@ -307,7 +308,7 @@ void main() {
       ..reportGate = Completer<void>();
     final cubit = CloudNotesCubit(source: source);
     addTearDown(source.dispose);
-    final syncing = cubit.sync(uploadAll: false);
+    final syncing = cubit.sync();
     await cubit.close();
     source.reportGate!.complete();
     expect(await syncing, isNull);
@@ -318,7 +319,7 @@ void main() {
     final cubit = CloudNotesCubit(source: source);
     addTearDown(cubit.close);
     addTearDown(source.dispose);
-    expect((await cubit.sync(uploadAll: false))?.text, 'Synced with the cloud');
+    expect((await cubit.sync())?.text, 'Sync complete.');
     expect(source.syncCalls, 1);
   });
 }

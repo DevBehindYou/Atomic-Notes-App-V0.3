@@ -16,10 +16,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
     }
-    final explanation = find.textContaining('per upload batch');
+    final explanation = find.textContaining('Sync now costs');
     expect(explanation, findsOneWidget);
     final text = tester.widget<Text>(explanation).data!;
-    expect(text, contains('Large instant syncs can cost more than 10.'));
+    expect(text, contains('at most 10 energy for all batches combined.'));
     expect(text, contains('Receive-only sync is free.'));
     await tester.ensureVisible(explanation);
     await tester.pump();

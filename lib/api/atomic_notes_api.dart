@@ -274,6 +274,32 @@ class ApiClient {
     await _clearSession();
   }
 
+  /// The separate routes prevent a legacy server from silently pricing every
+  /// batch of one user action as an independent instant sync.
+  Future<Set<String>> missingManualNotes(List<String> ids) async {
+    final data = await _request('POST', '/notes/manual-inventory',
+        body: {'ids': ids}, maxResponseBytes: 32768, expectedStatus: 200);
+    if (data is! Map || data['version'] != 1 || data['missing'] is! List) {
+      throw const FormatException('Invalid cloud inventory');
+    }
+    final missing = (data['missing'] as List).cast<String>().toSet();
+    if (missing.length != (data['missing'] as List).length ||
+        !ids.toSet().containsAll(missing)) {
+      throw const FormatException('Invalid missing note IDs');
+    }
+    return missing;
+  }
+
+  Future<PushReply> pushManualNotes(List<Map<String, dynamic>> rows,
+      {required String requestId, required String root, List<String>? plan}) async {
+    final decoder = PushAcknowledgementDecoder(rows);
+    final data = await _request('POST', '/notes/manual-push',
+        body: {'rows': rows, 'requestId': requestId, 'mode': 'instant',
+          'manualRoot': root, if (plan != null) 'plan': plan},
+        timeout: const Duration(seconds: 90), acceptSyncFailure: true) as Map;
+    return decoder.decode(data, requestId: requestId, instant: true);
+  }
+
   Future<PushReply> pushNotes(List<Map<String, dynamic>> rows,
       {required String requestId, bool instant = false}) async {
     // Freeze identity/version primitives before transport awaits. Validation

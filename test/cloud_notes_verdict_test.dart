@@ -41,7 +41,7 @@ void main() {
     SyncStatusHelper.syncBox = syncBox;
   });
   for (final cloud in [0, 1]) {
-    testWidgets('R8 cloud actions explain per-batch pricing (cloud=$cloud)',
+    testWidgets('R8 cloud actions explain the per-sync cap (cloud=$cloud)',
         (tester) async {
       final source = FakeNotesSource(notes: [syncedNote('local')])
         ..cloudNotes = cloud;
@@ -52,14 +52,9 @@ void main() {
           .map((button) => button.label)
           .toList();
       expect(labels, contains('Sync now'));
-      if (cloud == 0) {
-        expect(labels,
-            contains('Upload all · 10 energy per charged upload batch'));
-      }
-      expect(find.textContaining('Each charged upload batch costs 10 energy'), findsOneWidget);
-      expect(
-          find.textContaining('Upload all marks every live note for upload.'),
-          findsOneWidget);
+      expect(labels.where((label) => label.startsWith('Upload all')), isEmpty);
+      expect(find.textContaining('One manual sync costs at most 10 energy'), findsOneWidget);
+      expect(find.textContaining('adds local notes missing from the cloud'), findsOneWidget);
       expect(source.markAllCalls, 0);
       expect(source.syncCalls, 0);
       await tester.pumpWidget(const SizedBox.shrink());

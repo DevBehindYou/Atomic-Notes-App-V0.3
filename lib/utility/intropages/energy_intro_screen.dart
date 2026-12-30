@@ -71,12 +71,9 @@ class _EnergyIntroScreenState extends State<EnergyIntroScreen> {
         ),
         eyebrow: 'Sync costs',
         title: 'Instant or\nautomatic.',
-        body: 'Charges apply per upload batch of up to 50 changed notes, '
-            'limited by size. Each instant batch costs '
-            '${limits.syncInstantCost} energy; each automatic batch costs '
-            '${limits.syncStandardCost}, with one upload every '
-            '${limits.standardInterval} across your account. Large instant syncs can cost more than '
-            '${limits.syncInstantCost}. Receive-only sync is free. Changes '
+        body: 'Sync now costs at most ${limits.manualSyncCost} energy for all batches combined. '
+            'Each automatic batch costs ${limits.syncStandardCost}, with one upload every '
+            '${limits.standardInterval} across your account. Receive-only sync is free. Changes '
             'waiting to upload stay on this device.',
       ),
     ];

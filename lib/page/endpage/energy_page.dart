@@ -760,8 +760,8 @@ class _EnergyHero extends StatelessWidget {
           Text(
             '${l.dailyGrantDescription(cap)} Each automatic upload batch '
             'costs ${l.syncStandardCost} energy. Your account gets one automatic '
-            'upload every ${l.standardInterval}. Each instant upload batch costs '
-            '${l.syncInstantCost}. Large syncs can use multiple batches. '
+            'upload every ${l.standardInterval}. Sync now costs at most '
+            '${l.manualSyncCost} energy for all batches combined. '
             'Receive-only sync is free. Local notes are always free.',
             style: AtomicType.bodySmall.copyWith(color: on),
           ),

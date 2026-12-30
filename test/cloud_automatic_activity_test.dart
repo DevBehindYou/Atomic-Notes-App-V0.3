@@ -46,7 +46,7 @@ void main() {
       final source = FakeNotesSource()..isSyncing = true;
       final cubit = _cubit(source);
       expect(cubit.state.working, isTrue);
-      expect(await cubit.sync(uploadAll: true), isNull);
+      expect(await cubit.sync(), isNull);
       expect(source.syncCalls, 0);
       expect(source.markAllCalls, 0);
       expect(cubit.state.lastReport, isNull);
@@ -68,21 +68,21 @@ void main() {
   test('an idle source notification cannot release a manual request', () async {
     final source = FakeNotesSource()..syncGate = Completer<void>();
     final cubit = _cubit(source);
-    final request = cubit.sync(uploadAll: false);
+    final request = cubit.sync();
     source.changeBehindTheScenes(() => source.isSyncing = false);
     expect(cubit.state.working, isTrue);
-    expect(await cubit.sync(uploadAll: true), isNull);
+    expect(await cubit.sync(), isNull);
     expect(source.syncCalls, 1);
     expect(source.markAllCalls, 0);
     source.syncGate!.complete();
-    expect((await request)?.text, 'Synced with the cloud');
+    expect((await request)?.text, 'Sync complete.');
     expect(cubit.state.working, isFalse);
   });
 
   test('manual completion cannot hide current source activity', () async {
     final source = FakeNotesSource()..syncGate = Completer<void>();
     final cubit = _cubit(source);
-    final request = cubit.sync(uploadAll: false);
+    final request = cubit.sync();
     source.changeBehindTheScenes(() => source.isSyncing = true);
     source.syncGate!.complete();
     await request;
@@ -114,7 +114,8 @@ void main() {
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       debugPrint('atomic_cloud_activity_phase:automatic_indicator');
-      for (final label in ['Check cloud', 'Sync now', 'Upload all ·']) {
+      expect(find.textContaining('Upload all'), findsNothing);
+      for (final label in ['Check cloud', 'Sync now']) {
         final button = label == 'Sync now' ? find.text(label) : find.textContaining(label);
         await tester.ensureVisible(button);
         await tester.tap(button);

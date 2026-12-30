@@ -1248,7 +1248,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
       expect(source.syncCalls, 2);
-      expect(find.text('Sync finished'), findsOneWidget);
+      expect(find.text('Sync complete.'), findsOneWidget);
       await tester.tap(_mascot);
       await tester.pump();
       expect(find.text('No local changes waiting.'), findsOneWidget);
