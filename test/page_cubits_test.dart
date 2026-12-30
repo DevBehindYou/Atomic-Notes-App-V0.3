@@ -201,10 +201,10 @@ void main() {
       final cubit = CloudNotesCubit(source: s);
       addTearDown(cubit.close);
 
-      final message = await cubit.sync(uploadAll: false);
+      final message = await cubit.sync();
       await _settle();
 
-      expect(message?.text, 'Synced with the cloud');
+      expect(message?.text, 'Sync complete.');
       expect(message?.millis, 3000);
       expect(s.lastSyncInstant, isTrue);
       expect(s.markAllCalls, 0);
@@ -212,15 +212,15 @@ void main() {
       expect(cubit.state.waiting, 0);
     });
 
-    test('Upload all marks every note first', () async {
+    test('manual sync does not force unchanged notes dirty', () async {
       final s = source();
       final cubit = CloudNotesCubit(source: s);
       addTearDown(cubit.close);
 
-      final message = await cubit.sync(uploadAll: true);
+      final message = await cubit.sync();
 
-      expect(message?.text, 'All notes uploaded to the cloud');
-      expect(s.markAllCalls, 1);
+      expect(message?.text, 'Sync complete.');
+      expect(s.markAllCalls, 0);
       expect(s.syncCalls, 1);
     });
 
@@ -231,11 +231,11 @@ void main() {
       final cubit = CloudNotesCubit(source: s);
       addTearDown(cubit.close);
 
-      expect((await cubit.sync(uploadAll: false))?.text,
+      expect((await cubit.sync())?.text,
           'Not enough Atomic Energy for this sync.');
 
       s.lastError = null;
-      expect((await cubit.sync(uploadAll: false))?.text,
+      expect((await cubit.sync())?.text,
           'Sync failed. Check your connection.');
     });
 
@@ -244,8 +244,8 @@ void main() {
       final cubit = CloudNotesCubit(source: s);
       addTearDown(cubit.close);
 
-      final first = cubit.sync(uploadAll: false);
-      final second = await cubit.sync(uploadAll: false);
+      final first = cubit.sync();
+      final second = await cubit.sync();
       await first;
 
       expect(second, isNull);

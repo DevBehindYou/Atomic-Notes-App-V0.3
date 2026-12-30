@@ -5,6 +5,7 @@ import 'package:atomic_notes/database/note_document.dart';
 import 'package:atomic_notes/database/note_projection.dart';
 import 'package:atomic_notes/database/note_quota.dart';
 import 'package:atomic_notes/database/notes_source.dart';
+import 'package:atomic_notes/database/sync_report.dart';
 import 'package:atomic_notes/state/ui_message.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
@@ -323,6 +324,8 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
           notice: _notice('Cloud Sync is Off', 1000, fromSync: true)));
       return;
     }
+    final reports = _source is SyncReportSource ? _source as SyncReportSource : null;
+    final identity = reports?.syncReportIdentity;
     _manualSyncInProgress = true;
     emit(state.copyWith(syncing: true));
     try {
@@ -332,15 +335,23 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
             notice: _notice('No Internet Connection!', 1000, fromSync: true)));
         return;
       }
-      // Only the Server knows each operation's charge and refund. The bool
-      // result confirms completion, not a balance change or an empty pull.
-      final ok = await _source.syncNow(instant: event.instant);
+      if (emit.isDone || identity != reports?.syncReportIdentity) return;
+      final report = reports == null
+          ? null
+          : await requestSyncReport(reports, instant: event.instant);
+      final ok = report?.completed ?? await _source.syncNow(instant: event.instant);
+      if (emit.isDone || identity != reports?.syncReportIdentity ||
+          report?.activity == SyncAttemptActivity.retired ||
+          report?.activity == SyncAttemptActivity.joined) {
+        return;
+      }
+      final error = report == null ? _source.lastError : report.errorMessage;
       emit(state.copyWith(
         syncing: _source.isSyncing,
         notice: ok
-            ? _notice('Sync finished', 1600, fromSync: true)
+            ? _notice(report?.successMessage ?? 'Sync complete.', report == null ? 1600 : 2500, fromSync: true)
             : _notice(
-                _source.lastError ??
+                error ??
                     'Sync did not finish. Your notes are saved on this device.',
                 3000,
                 fromSync: true),

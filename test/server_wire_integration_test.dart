@@ -142,6 +142,8 @@ class _HoldCountReply extends http.BaseClient {
   }
 }
 
+// This matrix exercises the legacy per-request protocol against both
+// historical pins. The grouped manual protocol has its own paired fixture.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const configuredOrigin = String.fromEnvironment('ATOMIC_FIXTURE_ORIGIN');
@@ -232,7 +234,10 @@ void main() {
   });
   tearDownAll(() async {
     if (configuredOrigin.isNotEmpty) {
-      await File('ci-wire-proof.json').writeAsString(jsonEncode({
+      final proof = const bool.fromEnvironment('ATOMIC_MANUAL_FIXTURE')
+          ? 'ci-manual-wire-proof.json'
+          : 'ci-wire-proof.json';
+      await File(proof).writeAsString(jsonEncode({
         'scope':
             'real Flutter API/repository/Cubit to real notes/auth/admin routes; disposable Mongo; fake Drive',
         'outcomes': outcomes,
@@ -251,6 +256,42 @@ void main() {
             : false);
   }
 
+  if (const bool.fromEnvironment('ATOMIC_MANUAL_FIXTURE')) {
+    wireTest('manual_restore_receipt_and_readback', () async {
+      final owner = descriptor['owner'] as String;
+      final a = await device('manual-a', 'atomic-disposable-client-a', owner);
+      final notes = List.generate(30, (i) => Note(id: newId(), title: 'Sample $i',
+          body: 'x' * 220000));
+      for (final n in notes) {
+        await a.notes.save(n);
+      }
+      await a.cubit.sync();
+      expect(a.cubit.state.lastReport!.netCharge, 10);
+      expect(a.cubit.state.lastReport!.operations, hasLength(3));
+      expect((await a.notes.wipeRemote()).ok, isTrue);
+      expect(a.notes.pendingCount, 0);
+      expect(await a.notes.cloudCount(), 0);
+      expect(await a.notes.syncNow(), isTrue);
+      expect(await a.notes.cloudCount(), 0);
+      final message = await a.cubit.sync();
+      expect(message!.text, '30 changes uploaded.');
+      expect(a.cubit.state.lastReport!.netCharge, 10);
+      expect(a.cubit.state.lastReport!.operations, hasLength(3));
+      expect(await a.notes.cloudCount(), 30);
+      expect((await a.cubit.sync())!.text, 'Cloud checked. Nothing to upload.');
+      expect(a.cubit.state.lastReport!.netCharge, 0);
+      final b = await device('manual-b', 'atomic-disposable-client-b', owner);
+      await b.cubit.sync();
+      expect(b.cubit.state.lastReport!.netCharge, 0);
+      expect(b.notes.count, 30);
+      for (final n in notes) {
+        expect(b.notes.byId(n.id)!.body, n.body);
+        expect(b.notes.byId(n.id)!.title, n.title);
+      }
+    });
+    return;
+  }
+
   wireTest('create_pull_and_other_account_isolation', () async {
     final before = await diagnostic('/__fixture/state');
     final a = await device(
@@ -260,12 +301,12 @@ void main() {
     final note =
         Note(id: newId(), title: 'Wire fixture', body: 'Synthetic body');
     await a.notes.save(note);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     expect(a.cubit.state.lastReport!.netCharge, 10);
     expect(a.notes.byId(note.id)!.dirty, isFalse);
     expect(a.notes.byId(note.id)!.serverVersion, 1);
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     expect(b.cubit.state.lastReport!.netCharge, 0);
     expect(b.notes.byId(note.id)!.body, note.body);
     expect(b.notes.byId(note.id)!.dirty, isFalse);
@@ -278,7 +319,7 @@ void main() {
         ownerState(after)['notes'], (ownerState(before)['notes'] as int) + 1);
     final other = await device(
         'other', 'atomic-disposable-other', descriptor['other'] as String);
-    await other.cubit.sync(uploadAll: false);
+    await other.cubit.sync(reconcile: false);
     expect(other.notes.byId(note.id), isNull);
     expect(other.notes.count, 0);
   });
@@ -298,10 +339,10 @@ void main() {
     final note = Note(
         id: newId(), title: 'Stale delete fixture', body: 'Synthetic base');
     await a.notes.save(note);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final base = a.notes.byId(note.id)!.serverVersion;
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     expect(b.notes.byId(note.id)!.serverVersion, base);
     await b.notes.deleteNotes([note.id]);
     final tombstone = jsonDecode(jsonEncode(b.notes.byId(note.id)!.toMap()));
@@ -309,13 +350,13 @@ void main() {
     final storedTombstone = jsonDecode(jsonEncode(box.get(note.id)));
     await a.notes
         .save(a.notes.byId(note.id)!..body = 'Synthetic accepted edit');
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final acceptedVersion = a.notes.byId(note.id)!.serverVersion;
     expect(acceptedVersion, base + 1);
 
     final before = await diagnostic('/__fixture/state');
-    final message = await b.cubit.sync(uploadAll: false);
+    final message = await b.cubit.sync(reconcile: false);
     expect(message!.text, contains('Recycle Bin'));
     final refusedReport = b.cubit.state.lastReport!;
     expect(refusedReport.completed, isFalse);
@@ -371,10 +412,10 @@ void main() {
         title: 'Unrelated remote work',
         body: 'Synthetic later pull');
     await a.notes.save(remote);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final beforeMixed = await diagnostic('/__fixture/state');
-    final laterMessage = await reopened.cubit.sync(uploadAll: false);
+    final laterMessage = await reopened.cubit.sync(reconcile: false);
     expect(laterMessage!.text, contains('Recycle Bin'));
     final mixedReport = reopened.cubit.state.lastReport!;
     expect(mixedReport.completed, isFalse);
@@ -418,7 +459,7 @@ void main() {
     expect(serverOriginal['body'], 'Synthetic accepted edit');
     expect(serverOriginal['deleted'], isFalse);
     expect(serverOriginal['version'], acceptedVersion);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     expect(a.notes.byId(unrelated.id)!.body, unrelated.body);
     expect(a.notes.byId(note.id)!.body, 'Synthetic accepted edit');
@@ -441,19 +482,19 @@ void main() {
     const title = 'Stale edit fixture';
     final note = Note(id: newId(), title: title, body: 'Synthetic base');
     await a.notes.save(note);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final base = a.notes.byId(note.id)!.serverVersion;
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     expect(b.notes.byId(note.id)!.serverVersion, base);
     await b.notes.save(b.notes.byId(note.id)!..body = 'Synthetic offline edit');
     await a.notes.deleteNotes([note.id]);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final acceptedVersion = a.notes.byId(note.id)!.serverVersion;
     expect(acceptedVersion, base + 1);
     final before = await diagnostic('/__fixture/state');
-    final message = await b.cubit.sync(uploadAll: false);
+    final message = await b.cubit.sync(reconcile: false);
     expect(message!.text, contains('separate copies'));
     expect(b.cubit.state.lastReport!.completed, isFalse);
     expect(b.cubit.state.lastReport!.operations.single.charged, 10);
@@ -474,13 +515,13 @@ void main() {
     expect(wallet(refused)['notes'], wallet(before)['notes']);
     expect((wallet(refused)['ledger'] as List).length,
         (wallet(before)['ledger'] as List).length + 2);
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     expect(b.cubit.state.lastReport!.completed, isTrue);
     expect(b.notes.byId(copy.id)!.dirty, isFalse);
     final uploaded = await diagnostic('/__fixture/state');
     expect(uploaded['writes'], (refused['writes'] as int) + 1);
     expect(wallet(uploaded)['energy'], (wallet(refused)['energy'] as int) - 10);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     expect(a.notes.byId(copy.id)!.body, copy.body);
     expect(a.notes.byId(note.id)!.deleted, isTrue);
@@ -490,7 +531,7 @@ void main() {
     final before = await diagnostic('/__fixture/state');
     final a = await device(
         'a', 'atomic-disposable-client-a', descriptor['owner'] as String);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     expect(a.cubit.state.lastReport!.operations, isEmpty);
     expect(a.cubit.state.lastReport!.netCharge, 0);
@@ -509,12 +550,12 @@ void main() {
     final note = Note(id: newId(), title: 'Conflict fixture', body: 'Base',
         important: true);
     await a.notes.save(note);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     outcomes['conflict_phase'] = 'base_uploaded';
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final baseVersion = a.notes.byId(note.id)!.serverVersion;
     expect(baseVersion, greaterThan(0));
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     expect(b.notes.byId(note.id)!.serverVersion, baseVersion);
     expect(b.notes.byId(note.id)!.important, isTrue);
     final offline = b.notes.byId(note.id)!;
@@ -523,7 +564,7 @@ void main() {
     note.body = 'Accepted A';
     note.important = false;
     await a.notes.save(note);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     outcomes['first_client_edit'] =
         a.cubit.state.lastReport!.completed ? 'completed' : 'failed';
     expect(a.cubit.state.lastReport!.completed, isTrue);
@@ -531,7 +572,7 @@ void main() {
     expect(a.notes.byId(note.id)!.serverVersion, acceptedVersion);
     outcomes['conflict_phase'] = 'remote_edit_uploaded';
     final before = await diagnostic('/__fixture/state');
-    final message = await b.cubit.sync(uploadAll: false);
+    final message = await b.cubit.sync(reconcile: false);
     outcomes['conflict_phase'] = 'checking_conflict_message';
     expect(message!.text, contains('separate copies'));
     outcomes['conflict_phase'] = 'checking_conflict_report';
@@ -566,12 +607,12 @@ void main() {
     outcomes['conflict_phase'] = 'checking_refund';
     expect(ownerState(refused)['energy'], ownerState(before)['energy']);
     outcomes['conflict_phase'] = 'sending_copy';
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     outcomes['conflict_phase'] = 'checking_copy_acknowledgement';
     expect(b.cubit.state.lastReport!.completed, isTrue);
     expect(b.notes.byId(copy.id)!.dirty, isFalse);
     outcomes['conflict_phase'] = 'receiving_copy_on_first_client';
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.notes.byId(note.id)!.body, 'Accepted A');
     expect(a.notes.byId(copy.id)!.body, 'Offline B');
     expect(a.notes.byId(copy.id)!.important, isTrue);
@@ -605,7 +646,7 @@ void main() {
     final note =
         Note(id: newId(), title: 'Replay fixture', body: 'Synthetic replay');
     await first.notes.save(note);
-    await first.cubit.sync(uploadAll: false);
+    await first.cubit.sync(reconcile: false);
     expect(first.cubit.state.lastReport!.completed, isFalse);
     expect(first.cubit.state.lastReport!.netCharge, isNull);
     expect(first.notes.byId(note.id)!.dirty, isTrue);
@@ -628,7 +669,7 @@ void main() {
         'replay', 'atomic-disposable-client-a', descriptor['owner'] as String,
         deviceTransport: fault);
     expect(restarted.notes.byId(note.id)!.dirty, isTrue);
-    await restarted.cubit.sync(uploadAll: false);
+    await restarted.cubit.sync(reconcile: false);
     final report = restarted.cubit.state.lastReport!;
     expect(report.completed, isTrue);
     expect(report.operations.single.recovered, isTrue);
@@ -657,7 +698,7 @@ void main() {
         title: 'Later edit fixture',
         body: 'Synthetic committed base');
     await first.notes.save(note);
-    await first.cubit.sync(uploadAll: false);
+    await first.cubit.sync(reconcile: false);
     expect(first.cubit.state.lastReport!.completed, isFalse);
     final box = Hive.box('device-later-edit');
     final pending =
@@ -687,7 +728,7 @@ void main() {
         deviceTransport: fault);
     expect(restarted.notes.byId(note.id)!.body, 'Synthetic later offline edit');
     expect(restarted.notes.byId(note.id)!.dirty, isTrue);
-    await restarted.cubit.sync(uploadAll: false);
+    await restarted.cubit.sync(reconcile: false);
     final report = restarted.cubit.state.lastReport!;
     expect(report.completed, isTrue);
     expect(report.operations, hasLength(2));
@@ -747,7 +788,7 @@ void main() {
     final before = await diagnostic('/__fixture/state');
     await arm([refused.id]);
     try {
-      await a.cubit.sync(uploadAll: false);
+      await a.cubit.sync(reconcile: false);
       final partial = a.cubit.state.lastReport!;
       expect(partial.completed, isFalse);
       expect(partial.charged, 10);
@@ -765,7 +806,7 @@ void main() {
       expect((ownerState(committed)['ledger'] as List).length,
           (ownerState(before)['ledger'] as List).length + 1);
 
-      await a.cubit.sync(uploadAll: false);
+      await a.cubit.sync(reconcile: false);
       final failed = a.cubit.state.lastReport!;
       expect(failed.completed, isFalse);
       expect(failed.charged, 10);
@@ -783,7 +824,7 @@ void main() {
           (ownerState(committed)['ledger'] as List).length + 2);
 
       await arm([]);
-      await a.cubit.sync(uploadAll: false);
+      await a.cubit.sync(reconcile: false);
       final recovered = a.cubit.state.lastReport!;
       expect(recovered.completed, isTrue);
       expect(recovered.netCharge, 10);
@@ -816,7 +857,7 @@ void main() {
         title: 'Plain wire fixture',
         body: 'Synthetic plain content');
     await a.notes.save(plain);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     aVault.unlocked = true;
     final sealed = Note(
@@ -824,7 +865,7 @@ void main() {
         title: 'Sealed wire fixture',
         body: 'Synthetic sealed content');
     await a.notes.save(sealed);
-    await a.cubit.sync(uploadAll: false);
+    await a.cubit.sync(reconcile: false);
     expect(a.cubit.state.lastReport!.completed, isTrue);
     final allRows = (await a.api.pullNotes())['rows'] as List;
     final protected = allRows
@@ -839,7 +880,7 @@ void main() {
     final b =
         await device('vault-b', 'atomic-disposable-other', uid, vault: bVault);
     final before = await diagnostic('/__fixture/state');
-    await b.cubit.sync(uploadAll: false);
+    await b.cubit.sync(reconcile: false);
     expect(b.cubit.state.lastReport!.completed, isTrue);
     expect(b.cubit.state.lastReport!.operations, isEmpty);
     expect(b.notes.byId(plain.id)!.body, 'Synthetic plain content');
@@ -892,7 +933,7 @@ void main() {
     final uid = descriptor['owner'] as String;
     final receiver =
         await device('integrity-receiver', 'atomic-disposable-client-b', uid);
-    await receiver.cubit.sync(uploadAll: false);
+    await receiver.cubit.sync(reconcile: false);
     expect(receiver.cubit.state.lastReport!.completed, isTrue);
     final receiverBox = Hive.box('device-integrity-receiver');
     final baseline = Map<dynamic, dynamic>.from(receiverBox.toMap());
@@ -910,7 +951,7 @@ void main() {
         body: 'Synthetic restored page row');
     await writer.notes.save(good);
     await writer.notes.save(bad);
-    await writer.cubit.sync(uploadAll: false);
+    await writer.cubit.sync(reconcile: false);
     expect(writer.cubit.state.lastReport!.completed, isTrue);
     final before = await diagnostic('/__fixture/state');
     Future<void> arm(String mode) async {
@@ -942,7 +983,7 @@ void main() {
         }
         await arm(mode);
         for (var attempt = 0; attempt < 2; attempt++) {
-          final message = await client.cubit.sync(uploadAll: false);
+          final message = await client.cubit.sync(reconcile: false);
           expect(client.cubit.state.lastReport!.completed, isFalse);
           expect(client.cubit.state.lastReport!.operations, isEmpty);
           expect(
@@ -959,7 +1000,7 @@ void main() {
         expect(refused['writes'], before['writes']);
         expect(refused['users'], before['users']);
         await arm('none');
-        await client.cubit.sync(uploadAll: false);
+        await client.cubit.sync(reconcile: false);
         expect(client.cubit.state.lastReport!.completed, isTrue);
         expect(client.cubit.state.lastReport!.operations, isEmpty);
         expect(client.notes.lastError, isNull);
@@ -989,7 +1030,7 @@ void main() {
     final observer =
         await device('wipe-observer', 'atomic-disposable-client-b', uid);
     for (final client in [actor, observer]) {
-      await client.cubit.sync(uploadAll: false);
+      await client.cubit.sync(reconcile: false);
       expect(client.cubit.state.lastReport!.completed, isTrue);
       expect(client.cubit.state.lastReport!.operations, isEmpty);
     }
@@ -1050,7 +1091,7 @@ void main() {
             .cast<Map<String, dynamic>>()
             .singleWhere((user) => user['userId'] == descriptor['other']));
     expect(wiped['liveFiles'], lessThan(before['liveFiles'] as int));
-    await observer.cubit.sync(uploadAll: false);
+    await observer.cubit.sync(reconcile: false);
     expect(observer.cubit.state.lastReport!.completed, isTrue);
     expect(observer.cubit.state.lastReport!.operations, isEmpty);
     expect(observerBox.toMap(), observerSnapshot);
@@ -1058,7 +1099,7 @@ void main() {
     expect(page['rows'], isEmpty);
     expect(page['nextCursor'], observerSnapshot['__sync_cursor__']);
     final fresh = await device('wipe-fresh', 'atomic-disposable-client-b', uid);
-    await fresh.cubit.sync(uploadAll: false);
+    await fresh.cubit.sync(reconcile: false);
     expect(fresh.cubit.state.lastReport!.completed, isTrue);
     expect(fresh.cubit.state.lastReport!.operations, isEmpty);
     expect(fresh.notes.count, 0);
@@ -1119,7 +1160,7 @@ void main() {
     final stillWaiting = await diagnostic('/__fixture/state');
     expect(stillWaiting['writes'], waiting['writes']);
     expect(stillWaiting['users'], waiting['users']);
-    await client.cubit.sync(uploadAll: false);
+    await client.cubit.sync(reconcile: false);
     final finishedReport = client.cubit.state.lastReport!;
     expect(finishedReport.completed, isTrue);
     expect(finishedReport.netCharge, 10);
@@ -1170,7 +1211,7 @@ void main() {
       await client.notes.save(note);
     }
     final before = await diagnostic('/__fixture/state');
-    await client.cubit.sync(uploadAll: false);
+    await client.cubit.sync(reconcile: false);
     final report = client.cubit.state.lastReport!;
     expect(report.completed, isTrue);
     expect(report.operations, hasLength(2));
@@ -1360,7 +1401,7 @@ void main() {
       final before = await diagnostic('/__fixture/state');
       await arm(mode);
       try {
-        await client.cubit.sync(uploadAll: false);
+        await client.cubit.sync(reconcile: false);
         final report = client.cubit.state.lastReport!;
         final refund = mode == 'partial' ? 1 : 0;
         expect(report.completed, isFalse);
@@ -1409,7 +1450,7 @@ void main() {
         expect(capture.bodies, hasLength(2));
         expect(capture.bodies[1], capture.bodies[0]);
         await arm('none');
-        await client.cubit.sync(uploadAll: false);
+        await client.cubit.sync(reconcile: false);
         final retry = client.cubit.state.lastReport!;
         expect(retry.completed, isTrue);
         expect(retry.netCharge, 10);
@@ -1454,7 +1495,7 @@ void main() {
     outcomes['encrypted_batch_phase'] = 'isolated_budget';
     expect(wallet(before)['notes'], 0);
     expect(wallet(before)['energy'], 100);
-    await client.cubit.sync(uploadAll: false);
+    await client.cubit.sync(reconcile: false);
     final report = client.cubit.state.lastReport!;
     outcomes['encrypted_batch_phase'] = 'completed_report';
     expect(report.completed, isTrue);
@@ -1522,7 +1563,7 @@ void main() {
         'encrypted-receiver', 'atomic-disposable-encrypted', uid,
         vault: vault);
     final before = await diagnostic('/__fixture/state');
-    await client.cubit.sync(uploadAll: false);
+    await client.cubit.sync(reconcile: false);
     outcomes['encrypted_receiver_phase'] = 'locked_report';
     expect(client.cubit.state.lastReport!.completed, isTrue);
     expect(client.cubit.state.lastReport!.netCharge, 0);
@@ -1572,7 +1613,7 @@ void main() {
         Note(id: newId(), title: 'Oversized cipher fixture', body: largeBody);
     await client.notes.save(note);
     final before = await diagnostic('/__fixture/state');
-    await client.cubit.sync(uploadAll: false);
+    await client.cubit.sync(reconcile: false);
     outcomes['oversized_cipher_phase'] = 'refused_report';
     expect(client.cubit.state.lastReport!.completed, isFalse);
     expect(client.cubit.state.lastReport!.errorMessage, isNotNull);
@@ -1591,7 +1632,7 @@ void main() {
     expect(refused['users'], before['users']);
     note.body = 'Synthetic smaller replacement';
     await client.notes.save(note);
-    await client.cubit.sync(uploadAll: false);
+    await client.cubit.sync(reconcile: false);
     outcomes['oversized_cipher_phase'] = 'corrected_report';
     expect(client.cubit.state.lastReport!.completed, isTrue);
     expect(client.cubit.state.lastReport!.netCharge, 10);

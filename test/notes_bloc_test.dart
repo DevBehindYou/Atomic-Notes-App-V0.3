@@ -486,7 +486,7 @@ void main() {
       final state = await press(source);
       expect(source.syncCalls, 1);
       expect(source.lastSyncInstant, isTrue);
-      expect(state.notice?.text, 'Sync finished');
+      expect(state.notice?.text, 'Sync complete.');
       expect(state.notice?.millis, 1600);
       expect(state.pending, 0);
       expect(state.syncing, isFalse);
@@ -494,7 +494,7 @@ void main() {
 
     test('R8 receive-only completion does not claim no remote changes arrived', () async {
       final state = await press(_source());
-      expect(state.notice?.text, 'Sync finished');
+      expect(state.notice?.text, 'Sync complete.');
     });
 
     test('R8 failure keeps the reason the store gave', () async {
@@ -517,7 +517,7 @@ void main() {
       source.byId('c')!.touch();
       final state = await press(source, instant: false);
       expect(source.lastSyncInstant, isFalse);
-      expect(state.notice?.text, 'Sync finished');
+      expect(state.notice?.text, 'Sync complete.');
     });
 
     test('the button shows its spinner from the press until the sync ends', () async {

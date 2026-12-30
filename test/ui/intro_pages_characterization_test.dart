@@ -321,10 +321,10 @@ void main() {
               '17 energy'),
           findsOneWidget);
       await _tap(tester, 'Next');
-      expect(_containing('Each instant batch costs 13 energy'), findsOneWidget);
+      expect(_containing('Sync now costs at most 10 energy'), findsOneWidget);
       expect(_containing('automatic batch costs 7'), findsOneWidget);
       expect(_containing('every 7 minutes'), findsOneWidget);
-      expect(_containing('more than 13'), findsOneWidget);
+      expect(_containing('more than 13'), findsNothing);
       expect(_containing('Receive-only sync is free'), findsOneWidget);
       expect(_containing('costs 10 energy'), findsNothing);
     });

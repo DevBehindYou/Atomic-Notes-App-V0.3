@@ -98,11 +98,10 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
     super.dispose();
   }
 
-  Future<void> _sync({required bool uploadAll}) async {
+  Future<void> _sync() async {
     final cubit = context.read<CloudNotesCubit>();
     setState(() => _receiptOpen = true);
-    // Both actions use instant sync. Existing Server pricing applies per charged upload batch.
-    final message = await cubit.sync(uploadAll: uploadAll);
+    final message = await cubit.sync();
     if (message == null || !mounted) return;
     final report = cubit.state.lastReport;
     AtomicSnackBar(
@@ -172,7 +171,7 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
     if (cloud < onDevice) {
       return const _Verdict(
           'Fewer in cloud',
-          'The cloud metadata count is lower than this device’s note count. This check does not compare note contents. Sync to check for changes.',
+          'The cloud metadata count is lower than this device’s note count. This check does not compare note contents. Tap Sync now to upload missing notes.',
           _Tone.attention);
     }
     return const _Verdict(
@@ -193,15 +192,13 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
           child: BlocBuilder<CloudNotesCubit, CloudNotesState>(
             builder: (context, state) {
               final cubit = context.read<CloudNotesCubit>();
-              final int onDevice = state.onDevice;
-              final int? cloud = state.cloud;
               final bool syncOn = SyncStatusHelper.isSyncOn;
               final bool checking = state.checking;
               final bool working = state.working;
               final bool busy = checking || working;
               final report = state.lastReport;
               final limits = widget.energy.limits;
-              final int cost = limits.syncInstantCost;
+              final int cost = limits.manualSyncCost;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -334,35 +331,16 @@ class _CloudNotesViewState extends State<_CloudNotesView> {
                                   expand: true,
                                   onPressed: (!syncOn || busy)
                                       ? null
-                                      : () => _sync(uploadAll: false),
+                                      : _sync,
                                 ),
-                                if (syncOn &&
-                                    cloud != null &&
-                                    cloud < onDevice) ...[
-                                  const SizedBox(height: AtomicSpace.x3),
-                                  AtomicButton.tonal(
-                                    key: const ValueKey(
-                                        'cloud-notes-upload-all'),
-                                    label:
-                                        'Upload all · $cost energy per charged upload batch',
-                                    icon: AtomicIcons.cloudUpload,
-                                    size: AtomicButtonSize.large,
-                                    expand: true,
-                                    onPressed: busy
-                                        ? null
-                                        : () => _sync(uploadAll: true),
-                                  ),
-                                ],
                                 const SizedBox(height: AtomicSpace.x6),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: AtomicSpace.x1),
                                   child: Text(
                                     'Checking the cloud only reads its metadata count of note records. It never changes '
-                                    'what is on this device. Sync now sends waiting changes. '
-                                    'Upload all marks every live note for upload. Each charged upload batch '
-                                    'costs $cost energy and carries up to 50 '
-                                    'changes, subject to the size limit. Larger uploads can cost more. '
+                                    'what is on this device. Sync now sends edits and adds local notes missing from the cloud. '
+                                    'One manual sync costs at most $cost energy, even across multiple batches. '
                                     'With nothing to upload, sync is free. Standard uploads cost '
                                     '${limits.syncStandardCost} energy per charged upload batch, with one '
                                     'standard upload window per account every ${limits.standardInterval}.',
@@ -731,7 +709,7 @@ class _SyncReceipt extends StatelessWidget {
     final title = !started
         ? 'Sync did not start'
         : report.completed
-            ? 'Sync completed'
+            ? (report.uploaded == 0 ? 'Nothing to upload' : 'Sync completed')
             : 'Sync incomplete';
     final note = AtomicType.bodySmall.copyWith(color: c.textSecondary);
 

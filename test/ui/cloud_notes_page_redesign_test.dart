@@ -246,20 +246,19 @@ void main() {
         expect(
             find.textContaining('This check does not compare note contents.'),
             findsOneWidget);
-        expect(_uploadAll, cloud < 3 ? findsOneWidget : findsNothing);
+        expect(_uploadAll, findsNothing);
         expect(find.text('$cloud'), findsOneWidget);
       });
     }
 
-    testWidgets('Upload all appears only for fewer in cloud and marks all',
+    testWidgets('Sync now remains the only upload action when the cloud is empty',
         (tester) async {
       final source = _Cloud(notes: _notes(2))..cloudNotes = 0;
       await _pump(tester, source);
 
-      expect(_button(tester, _uploadAll).label,
-          'Upload all · 10 energy per charged upload batch');
-      await _tap(tester, _uploadAll);
-      expect(source.markAllCalls, 1);
+      expect(_uploadAll, findsNothing);
+      await _tap(tester, _sync);
+      expect(source.markAllCalls, 0);
       expect(source.reportCalls, 1);
       await tester.pumpAndSettle(const Duration(seconds: 4));
     });
@@ -338,7 +337,7 @@ void main() {
           findsOneWidget);
       expect(_button(tester, _check).onPressed, isNull);
       expect(_button(tester, _sync).onPressed, isNull);
-      expect(_button(tester, _uploadAll).onPressed, isNull);
+      expect(_uploadAll, findsNothing);
       expect(_refreshButton(tester).onPressed, isNull);
 
       source.changeBehindTheScenes(() => source.isSyncing = false);
@@ -406,7 +405,7 @@ void main() {
       await _tap(tester, _sync);
       expect(source.reportCalls, 1);
       expect(source.countCalls, 2);
-      expect(find.text('Synced with the cloud'), findsOneWidget);
+      expect(find.text('Sync complete.'), findsOneWidget);
       expect(find.text('Sync completed'), findsOneWidget);
       expect(find.text('Net upload cost'), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 4));
@@ -600,7 +599,7 @@ void main() {
 
   group('R42 pricing follows the policy', () {
     testWidgets(
-        'labels and note use the policy prices per charged upload batch',
+        'manual price is capped and honors a lower policy',
         (tester) async {
       final energy = FakeEnergyStore(
           limits: const EnergyLimits(syncInstantCost: 12, syncStandardCost: 6));
@@ -609,28 +608,24 @@ void main() {
       await _pump(tester, source, energy: energy);
 
       expect(_button(tester, _sync).label, 'Sync now');
-      expect(_button(tester, _uploadAll).label,
-          'Upload all · 12 energy per charged upload batch');
-      expect(find.textContaining('Each charged upload batch costs 12 energy'),
-          findsOneWidget);
+      expect(_uploadAll, findsNothing);
+      expect(find.textContaining('One manual sync costs at most 10 energy'), findsOneWidget);
       expect(
           find.textContaining('Standard uploads cost 6 energy per charged '
               'upload batch'),
           findsOneWidget);
-      expect(find.textContaining('10 energy'), findsNothing);
+      expect(find.textContaining('12 energy'), findsNothing);
       expect(find.textContaining('energy per batch'), findsNothing);
 
       // A new policy from the Server reaches the open page.
       energy.limits =
-          const EnergyLimits(syncInstantCost: 15, syncStandardCost: 7,
+          const EnergyLimits(syncInstantCost: 9, syncStandardCost: 7,
               syncStandardIntervalSeconds: 604800);
       await energy.refresh();
       await tester.pumpAndSettle();
       expect(_button(tester, _sync).label, 'Sync now');
-      expect(find.textContaining('Each charged upload batch costs 15 energy'),
-          findsOneWidget);
-      expect(_button(tester, _uploadAll).label,
-          'Upload all · 15 energy per charged upload batch');
+      expect(find.textContaining('One manual sync costs at most 9 energy'), findsOneWidget);
+      expect(_uploadAll, findsNothing);
       expect(
           find.textContaining('Standard uploads cost 7 energy per charged '
               'upload batch'),
@@ -698,7 +693,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(
-            find.textContaining('Each charged upload batch'), findsOneWidget);
+            find.textContaining('One manual sync costs at most'), findsOneWidget);
       });
 
       testWidgets('hero is the inverse surface ($name)', (tester) async {
@@ -736,7 +731,6 @@ void main() {
       for (final finder in [
         _check,
         _sync,
-        _uploadAll,
         _refresh,
         find.byTooltip('Back')
       ]) {

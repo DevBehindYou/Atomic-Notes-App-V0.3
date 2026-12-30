@@ -276,7 +276,7 @@ void main() {
       expect(rule, findsOneWidget);
       final text = tester.widget<Text>(rule).data!;
       expect(text, contains('costs 6 energy'));
-      expect(text, contains('Each instant upload batch costs 12.'));
+      expect(text, contains('Sync now costs at most 10 energy for all batches combined.'));
       expect(text, contains('up to 120.'));
       expect(text, contains('Receive-only sync is free.'));
       expect(text, contains('Local notes are always free.'));

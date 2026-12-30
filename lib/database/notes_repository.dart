@@ -31,6 +31,17 @@ class _ConflictPreservationPending implements Exception {
   String toString() => message;
 }
 
+/// Scope the manual request to one snapshot. New edits outside this set stay
+/// dirty for the next sync. A missing live note is eligible even when clean.
+class _ManualPlan {
+  _ManualPlan(this.remaining, this.missing);
+  final Set<String> remaining;
+  final Set<String> missing;
+  String? root;
+  bool includes(Note note) => remaining.contains(note.id) &&
+      (note.dirty || (!note.deleted && missing.contains(note.id)));
+}
+
 /// Call-local receipt collection; no result is retained across callers/accounts.
 class _SyncAttemptCollector {
   SyncAttemptActivity activity = SyncAttemptActivity.notStarted;
@@ -45,10 +56,11 @@ class _SyncAttemptCollector {
   void received(PushReply reply) {
     final previous = operations[reply.requestId];
     final receipt = reply.receipt;
-    if (previous == null || previous.instant != reply.instant || receipt == null) return;
+    if (previous == null || previous.instant != reply.instant) return;
     operations[reply.requestId] = SyncOperationReport(requestId: previous.requestId,
       instant: previous.instant, recovered: previous.recovered,
-      charged: receipt.charged, refunded: receipt.refunded);
+      uploaded: reply.results.where((row) => row['ok'] == true && row['unchanged'] != true).length,
+        charged: receipt?.charged, refunded: receipt?.refunded);
   }
 }
 
@@ -63,7 +75,7 @@ class ForeignPendingCacheError extends StateError {
 class LocalOnlyCacheError extends StateError {
   LocalOnlyCacheError() : super(messageText);
   static const messageText = 'Logout cancelled. Some notes are only on this device. '
-      'Unlock your vault if needed, then use Upload all in Cloud Notes and sync before logging out.';
+      'Unlock your vault if needed, then tap Sync now in Cloud Notes before logging out.';
 }
 
 /// Single source of truth for notes, and the sync engine.
@@ -82,7 +94,7 @@ class LocalOnlyCacheError extends StateError {
 /// (see the server's README). Automatic sync runs at launch, when the app comes
 /// back to the foreground, when the network returns, a few seconds after a local
 /// change (or as soon as the Server's hourly window opens), and hourly.
-class NotesRepository extends ChangeNotifier with WidgetsBindingObserver implements NotesSource, SyncReportSource, NoteProjectionSource, EditorNoteSaveSource {
+class NotesRepository extends ChangeNotifier with WidgetsBindingObserver implements NotesSource, ManualSyncSource, NoteProjectionSource, EditorNoteSaveSource {
   NotesRepository._({ApiClient? api, Vault? vault,
     Future<List<ConnectivityResult>> Function()? checkConnectivity,
     Future<void> Function()? refreshEnergy, bool automaticSync = true})
@@ -811,23 +823,23 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
 
   /// Push local changes, then pull remote ones. Safe to call often.
   ///
-  /// Cloud sync is energy-gated, and only notes that were edited are sent.
-  /// [instant] sync (the manual buttons) costs 10 every time and is always open. An
-  /// automatic (standard) sync costs 5 and the Server allows one per hour; while
-  /// it is closed nothing is sent and the changes wait ([nextAutoSyncAt] says when).
-  /// A sync with nothing to upload (receive-only) is free. If the balance can't
-  /// cover the upload, the notes stay safely on the device (still dirty) and
-  /// nothing is pushed — so at zero energy local notes keep working but don't
-  /// reach the cloud until energy is topped up.
+  /// Automatic sync only sends edits. Manual sync also checks for missing IDs.
+  /// An empty queue can still receive cloud updates without an upload charge.
   @override
   Object get syncReportIdentity => (_lifecycleRevision, _api.sessionRevision);
 
   @override
-  Future<SyncAttemptReport> syncWithReport({bool instant = false}) async {
+  Future<SyncAttemptReport> syncWithReport({bool instant = false}) =>
+      _reportedSync(instant: instant);
+
+  @override
+  Future<SyncAttemptReport> syncManually() => _reportedSync(instant: true, manual: true);
+
+  Future<SyncAttemptReport> _reportedSync({required bool instant, bool manual = false}) async {
     final uid = _userId, lifecycle = _lifecycleRevision;
     final session = _api.sessionRevision;
     final report = _SyncAttemptCollector();
-    final completed = await _syncNow(instant: instant, report: report);
+    final completed = await _syncNow(instant: instant, report: report, manual: manual);
     if (uid != _userId || lifecycle != _lifecycleRevision || session != _api.sessionRevision) {
       return SyncAttemptReport(completed: false, activity: SyncAttemptActivity.retired);
     }
@@ -838,7 +850,7 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
   @override
   Future<bool> syncNow({bool instant = false}) => _syncNow(instant: instant);
 
-  Future<bool> _syncNow({required bool instant, _SyncAttemptCollector? report}) async {
+  Future<bool> _syncNow({required bool instant, _SyncAttemptCollector? report, bool manual = false}) async {
     if (_loggingOut) return false;
     final waitingUser = _userId;
     if (!_ownsCache(waitingUser)) {
@@ -898,18 +910,52 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
     lastError = null;
     notifyListeners();
     try {
+      _ManualPlan? plan;
+      final saved = _hasUnansweredPush(uid) ? _box.get(_pendingPushKey) as Map : null;
+      final recovering = manual && saved != null;
+      // A lost response may be collected by a reconnect timer. Continue only
+      // the original ID set under its original price, never a fresh debit.
+      if (saved != null && saved['manualRoot'] is String && saved['remaining'] is List) {
+        plan = _ManualPlan((saved['remaining'] as List).cast<String>().toSet(),
+            (saved['missing'] as List).cast<String>().toSet())
+          ..root = saved['manualRoot'] as String;
+      }
+      if (manual && !recovering) {
+        final ids = _notes.values.where((n) => !n.deleted).map((n) => n.id).toList();
+        final missing = <String>{};
+        for (var offset = 0; offset < ids.length; offset += 250) {
+          missing.addAll(await _api.missingManualNotes(ids.skip(offset).take(250).toList()));
+          if (!mayReceive() || !SyncStatusHelper.isSyncOn) {
+            report?.activity = SyncAttemptActivity.retired;
+            return false;
+          }
+        }
+        final targets = _notes.values.where((n) => n.dirty ||
+            (!n.deleted && missing.contains(n.id))).map((n) => n.id).toSet();
+        if (targets.length > 1000) {
+          lastError = 'Too many changes for one manual sync. No upload was started.';
+          return false;
+        }
+        plan = _ManualPlan(targets, missing);
+      }
       // A push carries at most 50 notes: keep sending until nothing is waiting,
       // so a completed sync means every queued change reached the server.
       var drained = false;
       var admissionRefused = false;
-      for (var batch = 0; batch < _maxPushBatches && !drained; batch++) {
+      final batchLimit = plan != null ? plan.remaining.length + 1 : recovering ? 1 : _maxPushBatches;
+      final instantAttempt = instant || plan != null;
+      for (var batch = 0; batch < batchLimit && !drained; batch++) {
+        if ((manual || plan != null) && (!mayReceive() || !SyncStatusHelper.isSyncOn)) {
+          report?.activity = SyncAttemptActivity.retired;
+          return false;
+        }
         // The Server has closed automatic sync for now: leave the changes waiting, but still
         // collect a push that was sent and never answered.
-        if (!mayPushNow(instant: instant, nextAutoSyncAt: nextAutoSyncAt,
+        if (!mayPushNow(instant: instantAttempt, nextAutoSyncAt: nextAutoSyncAt,
             hasUnansweredPush: _hasUnansweredPush(uid))) {
           break;
         }
-        final outcome = await _push(uid, instant: instant, report: report);
+        final outcome = await _push(uid, instant: instantAttempt, report: report, plan: plan);
         if (outcome == _PushOutcome.retired) {
           report?.activity = SyncAttemptActivity.retired;
           return false;
@@ -930,6 +976,15 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
       _networkRetries = 0;
       if (admissionRefused) {
         lastError = 'Not enough Atomic Energy to upload. Your changes stay on this device; cloud notes were checked.';
+        return false;
+      }
+      if (manual && !_vault.isUnlocked && _box.values.any((raw) => raw is Map &&
+          raw['id'] is String && raw['enc_v'] == Vault.encVersion && raw['deleted'] != true)) {
+        lastError = 'Unlock the vault to sync protected notes.';
+        return false;
+      }
+      if (manual && (pendingCount > 0 || recovering && _hasLocalOnlyNotes)) {
+        lastError = 'Some changes are still on this device. Tap Sync now to send them.';
         return false;
       }
       if (!drained) {
@@ -1073,7 +1128,7 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
   }
 
   /// Sends one batch, distinguishing refused new admission from unresolved writes.
-  Future<_PushOutcome> _push(String uid, {required bool instant, _SyncAttemptCollector? report}) async {
+  Future<_PushOutcome> _push(String uid, {required bool instant, _SyncAttemptCollector? report, _ManualPlan? plan}) async {
     if (!_activeFor(uid)) return _PushOutcome.retired;
     final lifecycle = _lifecycleRevision, session = _api.sessionRevision;
     final cloudWipe = _cloudWipeRevision;
@@ -1090,7 +1145,12 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
           unawaited(_persist(n.id));
         }
       }
-      final candidates = _notes.values.where((n) => n.dirty).take(_maxPushRows).map((n) => n.copy()).toList();
+      final candidates = _notes.values.where((n) => plan?.includes(n) ?? n.dirty)
+          .take(_maxPushRows).map((n) {
+        final copy = n.copy();
+        if (plan != null && plan.missing.contains(n.id)) copy.serverVersion = 0;
+        return copy;
+      }).toList();
       if (candidates.isEmpty) {
         if (settled) notifyListeners();
         return _PushOutcome.drained;
@@ -1098,10 +1158,21 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
       _inFlightIds.addAll(candidates.map((n) => n.id));
       final sealed = await Future.wait(candidates.map((n) => _sealRemote(n, uid)));
       if (!_activeFor(uid)) return _PushOutcome.retired;
+      if (plan != null && (lifecycle != _lifecycleRevision || session != _api.sessionRevision ||
+          _wipingCloud || cloudWipe != _cloudWipeRevision || _lockingVault || _loggingOut)) {
+        return _PushOutcome.retired;
+      }
+      final requestId = newId();
+      final first = plan != null && plan.root == null;
+      plan?.root ??= requestId;
+      final manualFields = <String, dynamic>{
+        if (plan != null) 'manualRoot': plan.root,
+        if (first) 'plan': plan.remaining.toList(),
+      };
       // Keep one request under the Server's size limit; the rest goes in the next batch.
       var bytes = utf8.encode(jsonEncode({
         'rows': <dynamic>[], 'requestId': '00000000-0000-0000-0000-000000000000',
-        'mode': instant ? 'instant' : 'standard',
+        'mode': instant ? 'instant' : 'standard', ...manualFields,
       })).length;
       var take = 0;
       for (final row in sealed) {
@@ -1114,7 +1185,11 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
       final dirty = candidates.sublist(0, take);
       final rows = sealed.sublist(0, take);
       pending = {
-        'requestId': newId(), 'userId': uid, 'instant': instant, 'rows': rows,
+        'requestId': requestId, 'userId': uid, 'instant': instant, 'rows': rows, ...manualFields,
+        if (plan != null) ...{
+          'remaining': plan.remaining.toList(),
+          'missing': plan.missing.intersection(plan.remaining).toList(),
+        },
         'versions': {for (final n in dirty) n.id: n.updatedAt.toIso8601String()},
         // What the cloud will hold once this lands, so a later edit can be compared with it.
         'sigs': {for (final n in dirty) n.id: n.contentSig},
@@ -1126,7 +1201,11 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
     final List<Map<String, dynamic>> results;
     final PushReply reply;
     try {
-      if (!_activeFor(uid)) return _PushOutcome.retired;
+      if (!_activeFor(uid) || (pending['manualRoot'] != null &&
+          (lifecycle != _lifecycleRevision || session != _api.sessionRevision ||
+              cloudWipe != _cloudWipeRevision || _wipingCloud || _lockingVault || _loggingOut))) {
+        return _PushOutcome.retired;
+      }
       report?.submitted(pending['requestId'] as String, pending['instant'] == true, recovered);
       if (pending['logoutAttemptId'] is String) {
         final envelope = await LogoutEnvelope.prepare(
@@ -1140,11 +1219,20 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
                 reply.receipt?.refunded != 0)) {
           throw const FormatException('Logout funding receipt changed');
         }
+      } else if (pending['manualRoot'] is String) {
+        reply = await _api.pushManualNotes(rows, requestId: pending['requestId'] as String,
+            root: pending['manualRoot'] as String, plan: (pending['plan'] as List?)?.cast<String>());
       } else {
         reply = await _api.pushNotes(rows, requestId: pending['requestId'] as String, instant: pending['instant'] == true);
       }
       results = reply.results;
     } on ApiException catch (e) {
+      if (e.code == 'manual_plan_invalid' && e.statusCode == 409 && pending['manualRoot'] != null &&
+          _activeFor(uid) && lifecycle == _lifecycleRevision && session == _api.sessionRevision &&
+          (_box.get(_pendingPushKey) as Map?)?['requestId'] == pending['requestId']) {
+        await _box.delete(_pendingPushKey);
+        throw ApiException('Manual sync expired. Tap Sync now to retry.', 409);
+      }
       if (e.code == 'insufficient_energy') {
         // Only a new request's definitive admission refusal proves no remote write.
         // A recovered envelope or mismatched status still needs reconciliation.
@@ -1329,7 +1417,8 @@ class NotesRepository extends ChangeNotifier with WidgetsBindingObserver impleme
           409);
     }
     if (conflicted && !settlementActive()) return _PushOutcome.retired;
-    return _notes.values.any((n) => n.dirty) ? _PushOutcome.pending : _PushOutcome.drained;
+    plan?.remaining.removeAll(rows.map((r) => r['id'] as String));
+    return _notes.values.any((n) => plan?.includes(n) ?? n.dirty) ? _PushOutcome.pending : _PushOutcome.drained;
   }
 
   /// The rows this push just wrote would come back in the next pull, and each would be read from Drive

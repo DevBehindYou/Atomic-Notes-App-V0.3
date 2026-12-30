@@ -24,7 +24,7 @@ class AccountCacheRecoveryPage extends StatefulWidget {
       'This device still has unfinished changes or local-only notes from another '
       'account. Those notes are preserved and hidden from this account. '
       'Sign back into the previous account. Unlock the vault if needed, '
-      'use Upload all in Cloud Notes for local-only notes, and finish syncing before switching.';
+      'tap Sync now in Cloud Notes for local-only notes, and finish syncing before switching.';
   static const String warningTitle =
       'Do not uninstall the app or clear its storage.';
   static const String warningBody =

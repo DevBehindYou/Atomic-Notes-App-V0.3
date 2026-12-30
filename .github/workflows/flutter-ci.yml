@@ -73,7 +73,7 @@ jobs:
       fail-fast: false
       matrix:
         # Previous compatibility fixture followed by the Server release candidate.
-        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '183d08f7d1bb8bfedb7462a414c806cabbfbc348']
+        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '10363bec1f06638f5847d1945b3e802bd80a0658']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -126,6 +126,9 @@ jobs:
           exit 1
       - name: Verify real wire contract and owned namespace cleanup
         run: python3 tool/run_server_wire_fixture.py
+      - name: Verify manual sync billing, restoration and readback
+        if: matrix.server == '10363bec1f06638f5847d1945b3e802bd80a0658'
+        run: python3 -c "from tool.run_server_wire_fixture import run_fixture; run_fixture(dart_defines=['--dart-define=ATOMIC_MANUAL_FIXTURE=true'])"
       - name: Verify opt-in logout wire contract and per-case cleanup
         run: python3 tool/run_logout_wire_fixture.py
       - name: Verify read-only recovery inspection and owned cleanup
@@ -143,7 +146,7 @@ jobs:
       - name: Scan artifacts for secrets before any upload
         id: secret_scan
         if: always()
-        run: python3 tool/scan_ci_artifacts.py 'ci-user-sessions-server-wire-proof.json' 'ci-wire-proof.json' 'ci-logout-server-wire-proof.json' 'ci-logout-recovery-server-wire-proof.json' 'ci-logout-handoff-server-wire-proof.json'
+        run: python3 tool/scan_ci_artifacts.py 'ci-user-sessions-server-wire-proof.json' 'ci-wire-proof.json' 'ci-manual-wire-proof.json' 'ci-logout-server-wire-proof.json' 'ci-logout-recovery-server-wire-proof.json' 'ci-logout-handoff-server-wire-proof.json'
       - name: Upload artifact secret scan result
         if: always() && steps.secret_scan.outcome != 'skipped'
         uses: actions/upload-artifact@v6
@@ -167,7 +170,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: sanitized-server-wire-proof-${{ matrix.server }}
-          path: ci-wire-proof.json
+          path: |
+            ci-wire-proof.json
+            ci-manual-wire-proof.json
           if-no-files-found: warn
           retention-days: 1
       - name: Upload sanitized logout wire outcomes

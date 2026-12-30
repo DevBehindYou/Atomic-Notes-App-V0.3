@@ -9,6 +9,7 @@ import 'package:atomic_notes/database/notes_source.dart';
 import 'package:atomic_notes/database/sync_report.dart';
 import 'package:atomic_notes/database/sync_status.dart';
 import 'package:atomic_notes/state/cloud_notes/cloud_notes_cubit.dart';
+import 'package:atomic_notes/state/notes/notes_bloc.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,8 @@ void main() {
   late List<Map<String, dynamic>> pullRows;
   var sequence = 0;
   var refusePull = false;
+  late List<String> missing;
+  Future<void> Function()? duringInventory;
 
   http.Response jsonResponse(Map<String, dynamic> body, {int status = 200}) =>
       http.Response(jsonEncode(body), status,
@@ -70,6 +73,8 @@ void main() {
     sequence = 0;
     refusePull = false;
     requests = [];
+    missing = [];
+    duringInventory = null;
     pullRows = [];
     push = (request) async => jsonResponse({
           'ok': true,
@@ -81,6 +86,10 @@ void main() {
       expect(request.url.host, 'fixture.invalid');
       requests.add(request);
       switch ((request.method, request.url.path)) {
+        case ('POST', '/api/notes/manual-inventory'):
+          await duringInventory?.call();
+          return jsonResponse({'version': 1, 'missing': missing});
+        case ('POST', '/api/notes/manual-push'):
         case ('POST', '/api/notes/push'):
           return push(request);
         case ('GET', '/api/notes/pull'):
@@ -137,7 +146,7 @@ void main() {
   }
 
   List<http.Request> getPushes() =>
-      requests.where((request) => request.method == 'POST').toList();
+      requests.where((request) => request.url.path.endsWith('push')).toList();
 
   void offerRemoteNote() {
     final remote = Note(
@@ -423,7 +432,7 @@ void main() {
           'charged': 10,
           'refunded': 0,
         }, status: 502);
-    final message = await cubit.sync(uploadAll: false);
+    final message = await cubit.sync();
     expect(message!.text, contains('could not be uploaded'));
     expect(cubit.state.lastReport!.completed, isFalse);
     expect(cubit.state.lastReport!.netCharge, 10);
@@ -450,7 +459,7 @@ void main() {
             'charged': 10,
             'refunded': refund,
           }, status: 502);
-      await cubit.sync(uploadAll: false);
+      await cubit.sync();
       final report = cubit.state.lastReport!;
       expect(report.completed, isFalse);
       expect([report.charged, report.refunded, report.netCharge],
@@ -466,7 +475,7 @@ void main() {
     final note = await addNote('legacy');
     push = (request) async =>
         jsonResponse({'ok': true, 'results': accepted(request)});
-    await cubit.sync(uploadAll: false);
+    await cubit.sync();
     final report = cubit.state.lastReport!;
     expect(report.completed, isTrue);
     expect(report.operations, hasLength(1));
@@ -502,7 +511,7 @@ void main() {
           'charged': 5,
           'refunded': 0,
         });
-    await cubit.sync(uploadAll: false);
+    await cubit.sync();
     final recovered = cubit.state.lastReport!;
     expect(recovered.completed, isTrue);
     expect(recovered.netCharge, 5);
@@ -522,7 +531,7 @@ void main() {
       () async {
     final note = await addNote('uploaded');
     refusePull = true;
-    await cubit.sync(uploadAll: false);
+    await cubit.sync();
     final report = cubit.state.lastReport!;
     expect(report.completed, isFalse);
     expect(report.netCharge, 10);
@@ -531,7 +540,7 @@ void main() {
     expect(repository.byId(note.id)!.dirty, isFalse);
     expect(box.get('__sync_cursor__'), isNull);
     refusePull = false;
-    await cubit.sync(uploadAll: false);
+    await cubit.sync();
     expect(cubit.state.lastReport!.completed, isTrue);
     expect(cubit.state.lastReport!.netCharge, 0);
     expect(getPushes(), hasLength(1));
@@ -539,7 +548,7 @@ void main() {
   });
 
   test('receive-only uses real HTTP pull without an upload receipt', () async {
-    await cubit.sync(uploadAll: false);
+    await cubit.sync();
     final report = cubit.state.lastReport!;
     expect(report.completed, isTrue);
     expect(report.activity, SyncAttemptActivity.started);
@@ -573,11 +582,74 @@ void main() {
     expect(repository.nextAutoSyncAt, isNotNull);
   });
 
+  test('Home restores a clean missing note, then a second tap sends nothing', () async {
+    final a = await addNote('missing');
+    await addNote('present');
+    expect(await repository.syncNow(instant: true), isTrue);
+    expect(repository.pendingCount, 0);
+    missing = [a.id];
+    requests.clear();
+    final bloc = NotesBloc(source: repository, isSyncEnabled: () => true, isOnline: () async => true);
+    addTearDown(bloc.close);
+    Future<String> tap() async {
+      final prior = bloc.state.notice?.id;
+      final next = bloc.stream.firstWhere((s) => s.notice != null && s.notice!.id != prior);
+      bloc.add(const NotesSyncRequested(instant: true));
+      return (await next).notice!.text;
+    }
+    expect(await tap(), '1 change uploaded.');
+    final posted = getPushes().single;
+    expect(posted.url.path, '/api/notes/manual-push');
+    final body = jsonDecode(posted.body) as Map;
+    expect(body['manualRoot'], body['requestId']);
+    expect(body['plan'], [a.id]);
+    expect(body['rows'].single['base_version'], 0);
+    missing.clear();
+    expect(await tap(), 'Cloud checked. Nothing to upload.');
+    expect(getPushes(), hasLength(1));
+    expect(repository.pendingCount, 0);
+    expect(repository.count, 2);
+  });
+
+  test('reconnect recovers an interrupted manual group without opening a second debit', () async {
+    for (var i = 0; i < 51; i++) {
+      await addNote('note $i');
+    }
+    push = (_) async => throw TimeoutException('lost response');
+    expect((await repository.syncManually()).completed, isFalse);
+    final first = getPushes().single.body;
+    final root = jsonDecode(first)['manualRoot'];
+    push = (request) async {
+      final body = jsonDecode(request.body);
+      expect(body['mode'], 'instant');
+      expect(body['manualRoot'], root);
+      return jsonResponse({'ok': true, 'results': accepted(request),
+        'charged': body['requestId'] == root ? 10 : 0, 'refunded': 0});
+    };
+    expect(await repository.syncNow(), isTrue);
+    expect(getPushes(), hasLength(3));
+    expect(getPushes()[1].body, first);
+    expect(getPushes().every((r) => r.url.path.endsWith('/manual-push')), isTrue);
+    expect(repository.pendingCount, 0);
+  });
+
+  test('manual sync never writes from invalid or retired inventory', () async {
+    final a = await addNote('keep');
+    missing = [newId()];
+    expect((await repository.syncManually()).completed, isFalse);
+    expect(getPushes(), isEmpty);
+    missing = [a.id];
+    duringInventory = () async { await repository.stop(waitForSync: false); };
+    expect((await repository.syncManually()).completed, isFalse);
+    expect(getPushes(), isEmpty);
+    expect((box.get(a.id) as Map)['dirty'], isTrue);
+  });
+
   test('current HTTP 401 retires the report and preserves unsent Hive notes',
       () async {
     final note = await addNote('unsent');
     push = (_) async => jsonResponse({'error': 'invalid_session'}, status: 401);
-    final message = await cubit.sync(uploadAll: false);
+    final message = await cubit.sync();
     expect(message, isNull);
     expect(api.isSignedIn, isFalse);
     expect(cubit.state.lastReport, isNull);

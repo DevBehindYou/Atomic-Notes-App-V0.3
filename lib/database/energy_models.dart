@@ -240,6 +240,7 @@ class EnergyLimits extends Equatable {
   final String? policyVersion;
   final int syncStandardCost;
   final int syncInstantCost;
+  int get manualSyncCost => syncInstantCost > 10 ? 10 : syncInstantCost;
   final int syncStandardIntervalSeconds;
   final int? dailyGrantEnergy;
   final int? dailyGrantIntervalSeconds;

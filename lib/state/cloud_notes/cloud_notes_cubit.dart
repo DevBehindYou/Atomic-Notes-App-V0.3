@@ -182,10 +182,8 @@ class CloudNotesCubit extends Cubit<CloudNotesState> {
     ));
   }
 
-  /// Sends the edited notes now (or every note, with [uploadAll]). Both buttons are the instant
-  /// sync: Server pricing applies per charged upload batch. Answers with the message to show,
-  /// or null when a sync was already running or the screen has gone.
-  Future<UiMessage?> sync({required bool uploadAll}) async {
+  /// Reconcile missing live notes and edits on explicit request.
+  Future<UiMessage?> sync({bool reconcile = true}) async {
     if (isClosed) return null;
     _sourceChanged();
     if (state.working) return null;
@@ -193,11 +191,12 @@ class CloudNotesCubit extends Cubit<CloudNotesState> {
     _requestWorking = true;
     emit(state.copyWith(working: true, clearReport: true));
     try {
-      if (uploadAll) await _source.markAllForUpload();
       if (isClosed || _identity != identity) return null;
       final source = _source;
       final SyncAttemptReport? report = source is SyncReportSource
-          ? await (source as SyncReportSource).syncWithReport(instant: true)
+          ? reconcile
+              ? await requestSyncReport(source as SyncReportSource, instant: true)
+              : await (source as SyncReportSource).syncWithReport(instant: true)
           : null;
       final bool ok = report?.completed ?? await _source.syncNow(instant: true);
       if (isClosed || _identity != identity) return null;
@@ -209,9 +208,7 @@ class CloudNotesCubit extends Cubit<CloudNotesState> {
       final error = report == null ? _source.lastError : report.errorMessage;
       return UiMessage(
         ok
-            ? (uploadAll
-                ? 'All notes uploaded to the cloud'
-                : 'Synced with the cloud')
+            ? (report?.successMessage ?? 'Sync complete.')
             : (error ?? 'Sync failed. Check your connection.'),
         3000,
       );
