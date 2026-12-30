@@ -88,10 +88,12 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
   static NotesState _snapshot(NotesSource source, NotesState base,
       {bool manualSyncInProgress = false}) {
     final eligible = source.visible();
+    final notes = source.visible(type: NoteTypeFilter.notes);
+    final todos = source.visible(type: NoteTypeFilter.todos);
     final typeCounts = <NoteTypeFilter, int>{
       NoteTypeFilter.all: eligible.length,
-      NoteTypeFilter.notes: source.visible(type: NoteTypeFilter.notes).length,
-      NoteTypeFilter.todos: source.visible(type: NoteTypeFilter.todos).length,
+      NoteTypeFilter.notes: notes.length,
+      NoteTypeFilter.todos: todos.length,
     };
     final tagCounts = <String, int>{};
     for (final n in eligible) {
@@ -105,8 +107,15 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     final tag =
         base.tag != null && tagCounts.containsKey(base.tag) ? base.tag : null;
 
-    final filtered =
-        source.visible(type: base.type, sort: base.sort, tag: tag);
+    // The count queries already produced these exact newest-first lists.
+    // Let the source handle other orders and tags, including tied timestamps.
+    final filtered = tag == null && base.sort == NoteSort.newest
+        ? switch (base.type) {
+            NoteTypeFilter.all => eligible,
+            NoteTypeFilter.notes => notes,
+            NoteTypeFilter.todos => todos,
+          }
+        : source.visible(type: base.type, sort: base.sort, tag: tag);
     final q = base.query.trim().toLowerCase();
     final shown = q.isEmpty
         ? filtered
