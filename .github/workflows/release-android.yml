@@ -10,7 +10,7 @@ name: Signed Android release
 #   ANDROID_KEY_ALIAS          key alias
 #   ANDROID_KEY_PASSWORD       key password
 # Required repository VARIABLES (public values, not secrets):
-#   API_BASE_URL               e.g. https://atomic-notes-server-gde2e.vercel.app/api
+#   API_BASE_URL               https://atomic-notes-app-server-v03.vercel.app/api
 #   GOOGLE_SERVER_CLIENT_ID    the Server's WEB OAuth client ID (same as its GOOGLE_CLIENT_ID)
 # See CI.md for how to create the key and register its SHA-1 with Google.
 
@@ -42,7 +42,7 @@ jobs:
 
   release:
     name: Analyze, test, and build signed APKs
-    if: vars.ATOMIC_ANDROID_PACKAGING == 'enabled'
+    if: github.ref == 'refs/heads/main' && vars.ATOMIC_ANDROID_PACKAGING == 'enabled'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -68,7 +68,7 @@ jobs:
           [ -n "$KEYSTORE_PASSWORD" ] || fail "Secret ANDROID_KEYSTORE_PASSWORD is not set."
           [ -n "$KEY_ALIAS" ] || fail "Secret ANDROID_KEY_ALIAS is not set."
           [ -n "$KEY_PASSWORD" ] || fail "Secret ANDROID_KEY_PASSWORD is not set."
-          case "$API_BASE_URL" in https://*/api) ;; *) fail "Variable API_BASE_URL must start with https:// and end with /api." ;; esac
+          python3 tools/verify_release_identity.py
           case "$GOOGLE_SERVER_CLIENT_ID" in
             YOUR_*|'') fail "Variable GOOGLE_SERVER_CLIENT_ID is not set to the real Web OAuth client ID." ;;
             *.apps.googleusercontent.com) ;;
@@ -133,7 +133,13 @@ jobs:
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID"
 
       - name: Verify signature and record fingerprints
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
         run: |
+          set -euo pipefail
+          APKANALYZER="$(command -v apkanalyzer || find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f -print -quit)"
+          test -x "$APKANALYZER"
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           AAPT="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
           cd build/app/outputs/flutter-apk
@@ -163,11 +169,13 @@ jobs:
               # Informational only: if the format differs, print the raw output instead of failing.
               grep -E "^Verified using|Signer #1 certificate (DN|SHA-256|SHA-1)" "$RUNNER_TEMP/certs.txt" || cat "$RUNNER_TEMP/certs.txt"
               sha256sum "$apk"
-              # Package, versionCode and versionName as Android will read them.
-              "$AAPT" dump badging "$apk" | head -1 || true
+              "$AAPT" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+              "$APKANALYZER" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
+              python3 "$GITHUB_WORKSPACE/tools/verify_release_identity.py" "$apk" "$RUNNER_TEMP/manifest.xml"
+              head -1 "$RUNNER_TEMP/badging.txt"
               echo '```'
             done
-            echo "Register the certificate **SHA-1** above in the Google Cloud **Android** OAuth client for package \`com.notes.atomic\`."
+            echo "Register the certificate **SHA-1** above in the Google Cloud **Android** OAuth client for package \`com.notes.atomic.v03\`."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing material

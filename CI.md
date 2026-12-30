@@ -104,14 +104,25 @@ chat or commit them):
    base64 -w0 atomic-release.jks
    ```
 3. Add two **variables** (public values) under the *Variables* tab:
-   `API_BASE_URL` (`https://atomic-notes-server-gde2e.vercel.app/api`) and
+   `API_BASE_URL` (`https://atomic-notes-app-server-v03.vercel.app/api`) and
    `GOOGLE_SERVER_CLIENT_ID` (the Server's **Web** OAuth client ID).
 4. Run **Actions → Signed Android release → Run workflow**. The job summary
    prints each APK's certificate **SHA-1**. Register that SHA-1 in the Google
-   Cloud **Android** OAuth client for package `com.notes.atomic`, otherwise
+   Cloud **Android** OAuth client for package `com.notes.atomic.v03`, otherwise
    Google sign-in fails on the release build.
 
-Nothing here has been run yet. The first run is the first proof that it works.
+The signed release uses **Atomic Notes** (`com.notes.atomic.v03`). It installs
+beside legacy Atomic and Atomic V3S. It starts with its own local storage and
+does not migrate old notes. Staging keeps `com.notes.atomic.staging`. Default
+debug and profile builds still use the legacy ID for the historical benchmark.
+Never install these test builds over a user's legacy installation.
+
+Use reviewed main only. Keep packaging disabled until the v0.3 Server,
+signer and OAuth registration are ready for qualification. The workflow
+checks the endpoint before signing and verifies the compiled launcher
+aliases and embedded public configuration on each split before upload.
+The example configuration uses a non-routable placeholder when no explicit
+API URL is supplied, so an unconfigured build cannot contact either service.
 
 ## Showcase site
 

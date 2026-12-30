@@ -4,7 +4,7 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-// Explicit opt-in: ordinary builds retain their existing package and labels.
+// Staging takes precedence over the independent v0.3 release slot.
 def androidStaging = System.getenv('ATOMIC_ANDROID_STAGING') == 'true'
 def atomicV3s = androidStaging && System.getenv('ATOMIC_ANDROID_V3S') == 'true'
 
@@ -91,9 +91,14 @@ android {
         configureEach {
             if (androidStaging) {
                 applicationIdSuffix = '.staging'
+                manifestPlaceholders.atomicAppLabel = atomicV3s ? 'Atomic V3S' : 'Atomic Staging'
+            } else if (name == 'release') {
+                // The legacy app owns com.notes.atomic and its on-device database.
+                applicationIdSuffix = '.v03'
+                manifestPlaceholders.atomicAppLabel = 'Atomic Notes'
+            } else {
+                manifestPlaceholders.atomicAppLabel = 'Atomic Test'
             }
-            manifestPlaceholders.atomicAppLabel = androidStaging ? (atomicV3s ? 'Atomic V3S' : 'Atomic Staging') :
-                (name in ['debug', 'profile'] ? 'Atomic Test' : 'Atomic')
         }
         release {
             signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
