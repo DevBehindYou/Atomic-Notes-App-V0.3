@@ -37,7 +37,72 @@ FakeNotesSource _source() => FakeNotesSource(notes: [
 
 List<String> _ids(NotesState s) => s.notes.map((n) => n.id).toList();
 
+class _CountingSource extends FakeNotesSource {
+  _CountingSource()
+      : super(notes: [
+          for (var i = 0; i < 100; i++)
+            syncedNote('n$i',
+                title: 'Index $i',
+                createdAt: DateTime.utc(2026, 9, 1 + i ~/ 40),
+                kind: i.isEven ? NoteKind.todo : NoteKind.text),
+        ]);
+
+  int reads = 0;
+
+  @override
+  List<Note> visible({
+    NoteFilter? filter,
+    NoteTypeFilter type = NoteTypeFilter.all,
+    NoteSort sort = NoteSort.newest,
+    String? tag,
+  }) {
+    reads++;
+    return super.visible(filter: filter, type: type, sort: sort, tag: tag);
+  }
+}
+
 void main() {
+  test('Home reuses the three count lists without changing ties or search',
+      () async {
+    final reference = _CountingSource();
+    final source = _CountingSource();
+    final bloc = NotesBloc(
+        source: source,
+        isSyncEnabled: () => false,
+        isOnline: () async => false);
+    addTearDown(bloc.close);
+    void check(NoteTypeFilter type,
+        {String query = '', NoteSort sort = NoteSort.newest}) {
+      final expected = reference
+          .visible(type: type, sort: sort)
+          .where((note) => note.title.contains(query));
+      expect(bloc.state.notes.map((n) => n.id), expected.map((n) => n.id));
+      expect(bloc.state.typeCounts, {
+        NoteTypeFilter.all: 100,
+        NoteTypeFilter.notes: 50,
+        NoteTypeFilter.todos: 50,
+      });
+      if (sort == NoteSort.newest) expect(source.reads, 3);
+      source.reads = 0;
+    }
+
+    check(NoteTypeFilter.all);
+    for (final type in [NoteTypeFilter.notes, NoteTypeFilter.todos]) {
+      final changed = bloc.stream.firstWhere((s) => s.type == type);
+      bloc.add(NotesTypeFilterChanged(type));
+      await changed;
+      check(type);
+    }
+    final searched = bloc.stream.firstWhere((s) => s.query == 'Index 2');
+    bloc.add(const NotesQueryChanged('Index 2'));
+    await searched;
+    check(NoteTypeFilter.todos, query: 'Index 2');
+    final sorted = bloc.stream.firstWhere((s) => s.sort == NoteSort.oldest);
+    bloc.add(const NotesSortChanged(NoteSort.oldest));
+    await sorted;
+    check(NoteTypeFilter.todos, query: 'Index 2', sort: NoteSort.oldest);
+  });
+
   group('what is shown', () {
     test('clearing a source cooldown emits an open window without losing view state', () async {
       final deadline = DateTime.utc(2030, 1, 1);
