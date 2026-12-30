@@ -204,8 +204,7 @@ void main() {
       expect(find.byType(AtomicBanner), findsNothing);
       expect(_button(tester, _check).label, 'Check cloud');
       expect(_button(tester, _check).variant, AtomicButtonVariant.tonal);
-      expect(_button(tester, _sync).label,
-          'Sync now · 10 energy per charged upload batch');
+      expect(_button(tester, _sync).label, 'Sync now');
       expect(_button(tester, _sync).variant, AtomicButtonVariant.primary);
       expect(_button(tester, _sync).onPressed, isNotNull);
       expect(_uploadAll, findsNothing);
@@ -609,8 +608,7 @@ void main() {
       final source = _Cloud(notes: _notes(2))..cloudNotes = 0;
       await _pump(tester, source, energy: energy);
 
-      expect(_button(tester, _sync).label,
-          'Sync now · 12 energy per charged upload batch');
+      expect(_button(tester, _sync).label, 'Sync now');
       expect(_button(tester, _uploadAll).label,
           'Upload all · 12 energy per charged upload batch');
       expect(find.textContaining('Each charged upload batch costs 12 energy'),
@@ -628,8 +626,9 @@ void main() {
               syncStandardIntervalSeconds: 604800);
       await energy.refresh();
       await tester.pumpAndSettle();
-      expect(_button(tester, _sync).label,
-          'Sync now · 15 energy per charged upload batch');
+      expect(_button(tester, _sync).label, 'Sync now');
+      expect(find.textContaining('Each charged upload batch costs 15 energy'),
+          findsOneWidget);
       expect(_button(tester, _uploadAll).label,
           'Upload all · 15 energy per charged upload batch');
       expect(

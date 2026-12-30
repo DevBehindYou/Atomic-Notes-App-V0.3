@@ -98,7 +98,6 @@ class _EnergyPopupView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return SafeArea(
       child: Center(
         child: Padding(
@@ -111,78 +110,19 @@ class _EnergyPopupView extends StatelessWidget {
               child: AtomicCard(
                 padding: EdgeInsets.zero,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AtomicSpace.x5),
+                  padding: const EdgeInsets.all(AtomicSpace.x4),
                   child: BlocBuilder<EnergyCubit, EnergyState>(
                     builder: (context, energy) => Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Atomic Energy
-                        Semantics(
-                          container: true,
-                          label: 'Atomic energy, ${energy.energy} of '
-                              '${energy.energyCap}',
-                          child: ExcludeSemantics(
-                            child: Row(
-                              children: [
-                                const AtomicIcon.energy(size: 32),
-                                const SizedBox(width: AtomicSpace.x3),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text('Atomic energy',
-                                          style: AtomicType.bodySmall.copyWith(
-                                              color: c.textSecondary)),
-                                      Text(
-                                        '${energy.energy} / ${energy.energyCap}',
-                                        style: AtomicType.numeric(
-                                                AtomicType.titleLarge)
-                                            .copyWith(color: c.textPrimary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: AtomicSpace.x3),
+                        _Balances(energy: energy),
+                        const SizedBox(height: AtomicSpace.x2),
                         ExcludeSemantics(
                           child:
                               ProgressBar(value: energy.wallet.energyFraction),
                         ),
                         const SizedBox(height: AtomicSpace.x4),
-                        Divider(height: 1, thickness: 1, color: c.outline),
-                        const SizedBox(height: AtomicSpace.x4),
-                        // Atomic Coins
-                        MergeSemantics(
-                          child: Row(
-                            children: [
-                              const ExcludeSemantics(
-                                  child: AtomicIcon.coin(size: 32)),
-                              const SizedBox(width: AtomicSpace.x3),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Atomic coins',
-                                        style: AtomicType.bodySmall
-                                            .copyWith(color: c.textSecondary)),
-                                    Text(
-                                      '${energy.coins}',
-                                      style: AtomicType.numeric(
-                                              AtomicType.titleLarge)
-                                          .copyWith(color: c.textPrimary),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AtomicSpace.x5),
                         Wrap(
                           alignment: WrapAlignment.end,
                           spacing: AtomicSpace.x2,
@@ -190,11 +130,13 @@ class _EnergyPopupView extends StatelessWidget {
                           children: [
                             AtomicButton.text(
                               key: const ValueKey('energy-popup-dismiss'),
+                              size: AtomicButtonSize.compact,
                               label: 'Dismiss',
                               onPressed: () => Navigator.of(context).pop(),
                             ),
                             AtomicButton.primary(
                               key: const ValueKey('energy-popup-open'),
+                              size: AtomicButtonSize.compact,
                               label: 'Open energy',
                               onPressed: () => _openPage(context),
                             ),
@@ -210,5 +152,83 @@ class _EnergyPopupView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _Balances extends StatelessWidget {
+  const _Balances({required this.energy});
+
+  final EnergyState energy;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.maxWidth < 288;
+      final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final stacked = constraints.maxWidth < 232 * scale ||
+          scale > 1.2 ||
+          energy.coins.toString().length > 6 ||
+          energy.energyCap.toString().length > 3;
+      final small = compact && !stacked;
+      final iconSize = small ? 20.0 : 26.0;
+
+      Widget balance(Widget icon, String label, String value) {
+        return Row(
+          children: [
+            ExcludeSemantics(child: icon),
+            SizedBox(width: small ? AtomicSpace.x1 : AtomicSpace.x2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label,
+                      style: AtomicType.bodySmall
+                          .copyWith(color: c.textSecondary)),
+                  Text(value,
+                      style: AtomicType.numeric(small
+                              ? AtomicType.titleMedium
+                              : AtomicType.titleLarge)
+                          .copyWith(color: c.textPrimary)),
+                ],
+              ),
+            ),
+          ],
+        );
+      }
+
+      final power = Semantics(
+        container: true,
+        label: 'Atomic energy, ${energy.energy} of ${energy.energyCap}',
+        excludeSemantics: true,
+        child: balance(AtomicIcon.energy(size: iconSize), 'Atomic energy',
+            '${energy.energy} / ${energy.energyCap}'),
+      );
+      final coins = MergeSemantics(
+        child: balance(
+            AtomicIcon.coin(size: iconSize), 'Atomic coins', '${energy.coins}'),
+      );
+
+      if (stacked) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [power, const SizedBox(height: AtomicSpace.x3), coins],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(flex: small ? 6 : 7, child: power),
+          SizedBox(
+            height: 40,
+            child: VerticalDivider(
+              thickness: 1,
+              width: small ? AtomicSpace.x3 : AtomicSpace.x5,
+              color: c.outline,
+            ),
+          ),
+          Expanded(flex: 5, child: coins),
+        ],
+      );
+    });
   }
 }

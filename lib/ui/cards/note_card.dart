@@ -119,7 +119,10 @@ class NoteCard extends StatelessWidget {
         border: border,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AtomicSpace.cardPadding),
+        padding: EdgeInsets.symmetric(
+          horizontal: AtomicSpace.cardPadding,
+          vertical: featured ? AtomicSpace.x3 : AtomicSpace.cardPadding,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -261,50 +264,65 @@ class NoteCard extends StatelessWidget {
     required CheckboxTone pillTone,
   }) {
     final lines = document.previewLines;
+    // Group adjacent photos only on the wide card. Keep document indices
+    // intact so a checkbox after the photos still toggles the right item.
+    String imageLabel(int start) {
+      if (!featured) return 'Image';
+      var end = start + 1;
+      while (end < lines.length && lines[end].isImage) {
+        end++;
+      }
+      return end == start + 1 ? 'Image' : '${end - start} images';
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: AtomicSpace.x2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < lines.length && i < 4; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AtomicSpace.x1 + 2),
-              child: lines[i].isImage
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          AtomicIcons.photo,
-                          size: 18,
-                          color: bodyColor,
-                        ),
-                        const SizedBox(width: AtomicSpace.x2),
-                        Flexible(
-                          child: Text(
-                            'Image',
-                            style: AtomicType.bodySmall.copyWith(
+            if (!featured ||
+                i == 0 ||
+                !lines[i].isImage ||
+                !lines[i - 1].isImage)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AtomicSpace.x1 + 2),
+                child: lines[i].isImage
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            AtomicIcons.photo,
+                            size: 18,
+                            color: bodyColor,
+                          ),
+                          const SizedBox(width: AtomicSpace.x2),
+                          Flexible(
+                            child: Text(
+                              imageLabel(i),
+                              style: AtomicType.bodySmall.copyWith(
+                                color: bodyColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : lines[i].isChecklist
+                        ? _checklistPill(
+                            index: i,
+                            text: lines[i].text,
+                            done: lines[i].done,
+                            tone: pillTone,
+                          )
+                        : Text(
+                            lines[i].text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AtomicType.bodyMedium.copyWith(
                               color: bodyColor,
                             ),
                           ),
-                        ),
-                      ],
-                    )
-                  : lines[i].isChecklist
-                      ? _checklistPill(
-                          index: i,
-                          text: lines[i].text,
-                          done: lines[i].done,
-                          tone: pillTone,
-                        )
-                      : Text(
-                          lines[i].text,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AtomicType.bodyMedium.copyWith(
-                            color: bodyColor,
-                          ),
-                        ),
-            ),
+              ),
           if (document.lineCount > 4)
             Text(
               '+${document.lineCount - 4} more',

@@ -330,6 +330,68 @@ void main() {
     );
   }
 
+  testWidgets('featured photos share one row while grid cards stay unchanged',
+      (tester) async {
+    final base = Note(
+        id: 'photos', title: 'Field records', pinned: true, important: true);
+    final doc = NoteDocument.fromNote(base)..replaceText(0, 'Notebook');
+    for (var i = 0; i < 3; i++) {
+      doc.insertImageAfter(i, _sampleJpegBase64);
+    }
+    Future<void> show(bool featured) => tester.pumpWidget(_harness(
+          theme: AtomicTheme.dark,
+          child: SizedBox(
+              width: 353,
+              child: NoteCard(
+                note: doc.toNote(base),
+                featured: featured,
+                selected: false,
+                selectionMode: false,
+                onTap: () {},
+                onLongPress: () {},
+                onToggleItem: (_) {},
+              )),
+        ));
+    await show(false);
+    expect(find.text('Image'), findsNWidgets(3));
+    final regular = tester.getSize(find.byType(NoteCard)).height;
+    await show(true);
+    expect(find.text('3 images'), findsOneWidget);
+    expect(find.byIcon(AtomicIcons.photo), findsOneWidget);
+    expect(find.byIcon(AtomicIcons.pinFilled), findsOneWidget);
+    expect(find.text('Imp'), findsOneWidget);
+    expect(
+        tester.getSize(find.byType(NoteCard)).height, lessThan(regular - 32));
+    expect(doc.lines.where((line) => line.isImage), hasLength(3));
+  });
+
+  testWidgets('featured grouped photos preserve the next checkbox index',
+      (tester) async {
+    final base = Note(id: 'group', title: 'Review', pinned: true);
+    final doc = NoteDocument.fromNote(base)
+      ..replaceText(0, 'Checklist')
+      ..insertImageAfter(0, _sampleJpegBase64)
+      ..insertImageAfter(1, _sampleJpegBase64)
+      ..insertChecklistAfter(2)
+      ..replaceText(3, 'Inspect');
+    final toggles = <int>[];
+    await tester.pumpWidget(_harness(
+      theme: AtomicTheme.light,
+      child: NoteCard(
+        note: doc.toNote(base),
+        featured: true,
+        selected: false,
+        selectionMode: false,
+        onTap: () {},
+        onLongPress: () {},
+        onToggleItem: toggles.add,
+      ),
+    ));
+    expect(find.text('2 images'), findsOneWidget);
+    await tester.tap(find.text('Inspect'));
+    expect(toggles, [3]);
+  });
+
   testWidgets(
     'mixed note preview keeps order, image icon, checklist index mapping, and selection suppression',
     (tester) async {
