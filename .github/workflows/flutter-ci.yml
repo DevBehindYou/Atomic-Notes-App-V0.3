@@ -73,7 +73,7 @@ jobs:
       fail-fast: false
       matrix:
         # Previous compatibility fixture followed by the Server release candidate.
-        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '10363bec1f06638f5847d1945b3e802bd80a0658']
+        server: ['e2bf5e700a2155626235551206edaecb5fd11c49', '7c2f747ead9a5a72e18a4c61e11d263eee3cb109']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -127,7 +127,7 @@ jobs:
       - name: Verify real wire contract and owned namespace cleanup
         run: python3 tool/run_server_wire_fixture.py
       - name: Verify manual sync billing, restoration and readback
-        if: matrix.server == '10363bec1f06638f5847d1945b3e802bd80a0658'
+        if: matrix.server == '7c2f747ead9a5a72e18a4c61e11d263eee3cb109'
         run: python3 -c "from tool.run_server_wire_fixture import run_fixture; run_fixture(dart_defines=['--dart-define=ATOMIC_MANUAL_FIXTURE=true'])"
       - name: Verify opt-in logout wire contract and per-case cleanup
         run: python3 tool/run_logout_wire_fixture.py
