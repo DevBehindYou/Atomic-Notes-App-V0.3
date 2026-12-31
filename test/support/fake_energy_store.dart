@@ -63,8 +63,10 @@ class FakeEnergyStore extends ChangeNotifier implements EnergyStore {
   }
 
   @override
-  Future<String?> upgradeNoteLimit() async {
-    final tier = limits.tierAfter(wallet.noteLimit);
+  Future<String?> upgradeNoteLimit({int? targetLimit}) async {
+    final tier = targetLimit == null
+        ? limits.tierAfter(wallet.noteLimit)
+        : limits.directUpgrade(wallet.noteLimit);
     if (tier == null) {
       return 'You already have the most notes possible.';
     }

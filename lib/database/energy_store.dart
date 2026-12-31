@@ -30,5 +30,5 @@ abstract interface class EnergyStore implements Listenable {
   Future<String?> convertCoins(int coins);
 
   /// Buys the next 10 notes of capacity. Null on success, else a message for the user.
-  Future<String?> upgradeNoteLimit();
+  Future<String?> upgradeNoteLimit({int? targetLimit});
 }

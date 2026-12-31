@@ -218,6 +218,37 @@ Finder _inTier(int limit, Finder matching) => find.descendant(
     of: find.byKey(ValueKey('capacity-$limit')), matching: matching);
 
 void main() {
+  testWidgets('direct God skips the ladder and discloses the fresh term',
+      (tester) async {
+    final limits = EnergyLimits.fromMap(const {
+      'policy_version': 'abcdef1234567890',
+      'note_limit_direct_targets': [200],
+      'note_limit_duration_days': 180,
+      'note_limit_tiers': [
+        {'name': 'Tachyon', 'limit': 30, 'cost_coins': 0},
+        {'name': 'Antimatter', 'limit': 40, 'cost_coins': 10},
+        {'name': 'Strangelet', 'limit': 100, 'cost_coins': 30},
+        {'name': 'God', 'limit': 200, 'cost_coins': 50},
+      ],
+    });
+    expect(const EnergyLimits().directUpgrade(30), isNull);
+    expect(limits.directUpgrade(200), isNull);
+    final store = _store(coins: 50, limits: limits);
+    await _pump(tester, store);
+    final god = find.byKey(const ValueKey('energy-direct-god'));
+    await _reveal(tester, god);
+    await tester.tap(god);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('new 180-day term'), findsOneWidget);
+    expect(store.upgrades, 0);
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(store.wallet.noteLimit, 200);
+    expect(store.wallet.coins, 0);
+    expect(store.upgrades, 1);
+    expect(god, findsNothing);
+  });
+
   testWidgets('Energy explains the grant from the loaded policy and wallet cap',
       (tester) async {
     final store = _store();
@@ -721,7 +752,7 @@ void main() {
       expect(find.text('40 coins never expire.'), findsOneWidget);
       expect(find.text('5 coins next expire 2027-02-28 12:00 (local time).'),
           findsOneWidget);
-      expect(find.textContaining('New coins expire six calendar months'),
+      expect(find.textContaining('Coins expiring soonest are used first.'),
           findsOneWidget);
       expect(find.textContaining('Last checked 2026-11-10 09:00.'),
           findsOneWidget);

@@ -190,7 +190,7 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
   /// Buys the next tier of note capacity for coins. Returns null on success, or a
   /// user-facing message. Safe to repeat: the Server charges a step only once.
   @override
-  Future<String?> upgradeNoteLimit() async {
+  Future<String?> upgradeNoteLimit({int? targetLimit}) async {
     final uid = _uid;
     final revision = _api.sessionRevision;
     final generation = _generation;
@@ -199,11 +199,18 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
     if (_foreignOwner) return 'Your session changed. Please retry.';
     if (!canRaiseNoteLimit) return 'You already have the most notes possible.';
     try {
-      final state = await _api.upgradeNoteLimit(noteLimit, policyVersion: limits.policyVersion);
+      final tier = targetLimit == null ? nextTier : limits.directUpgrade(noteLimit);
+      if (tier == null || (targetLimit != null && targetLimit != tier.limit)) {
+        return 'Refresh to see current upgrades.';
+      }
+      final state = await _api.upgradeNoteLimit(noteLimit,
+          policyVersion: limits.policyVersion, targetLimit: targetLimit);
       if (!current()) return 'Your session changed. Please retry.';
       _adopt(state);
       notifyListeners();
       await refresh();
+      if (!current()) return 'Your session changed. Please retry.';
+      if (wallet.noteLimit != tier.limit) return 'Your note limit changed. Review your current plan.';
       return null;
     } catch (e) {
       if (!current()) return 'Your session changed. Please retry.';
@@ -232,10 +239,12 @@ class EnergyService extends ChangeNotifier implements EnergyStore {
       _wallet = Wallet.fromMap({
         'note_limit': NoteQuota.limitFor(_uid),
         ...Map<String, dynamic>.from(wallet),
+        'note_limit_expires_at': state['note_limit_expires_at'],
         'coin_details': state['coin_details'],
       });
       _boundUser = _uid;
-      unawaited(NoteQuota.setLimit(_wallet.noteLimit, owner: _boundUser));
+      unawaited(NoteQuota.setLimit(_wallet.noteLimit,
+          owner: _boundUser, expiresAt: _wallet.noteLimitExpiresAt));
     }
     // Only quote a rate with its owner's wallet. Older responses can omit
     // the grant fields or the entire limits object after a rollback.

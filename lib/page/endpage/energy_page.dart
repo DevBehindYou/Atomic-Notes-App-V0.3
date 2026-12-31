@@ -177,11 +177,18 @@ class _EnergyViewState extends State<_EnergyView> {
     }
   }
 
-  Future<void> _raiseLimit() async {
+  Future<void> _raiseLimit({bool direct = false}) async {
     final cubit = _cubit;
     final now = cubit.state;
-    final tier = now.nextTier;
+    final tier = direct ? now.limits.directUpgrade(now.noteLimit) : now.nextTier;
     if (tier == null) return; // already at the ceiling; the button is hidden
+    if (now.coins < tier.costCoins) {
+      _say('Becoming ${tier.name} costs ${tier.costCoins} coins. You have ${now.coins}.', 3000);
+      return;
+    }
+    final term = now.limits.capacityDays != null
+        ? ' This starts a new ${now.limits.capacityDays}-day term. After that your limit returns to 30. You keep your notes.'
+        : '';
     final confirmed = await showAtomicDialog<bool>(
       context: context,
       // Spending coins: only the buttons close it, as before.
@@ -189,7 +196,7 @@ class _EnergyViewState extends State<_EnergyView> {
       icon: AtomicIcons.coin,
       title: 'Become ${tier.name}?',
       body: 'Spend ${tier.costCoins} coins to become ${tier.name} and raise '
-          'your note limit from ${now.noteLimit} to ${tier.limit}?',
+          'your note limit from ${now.noteLimit} to ${tier.limit}?$term',
       actions: const [
         AtomicDialogAction(label: 'Cancel', result: false),
         AtomicDialogAction(
@@ -201,7 +208,7 @@ class _EnergyViewState extends State<_EnergyView> {
     );
     if (confirmed != true || !mounted) return;
     if (!_quoteCurrent(now)) return;
-    final err = await cubit.upgradeNoteLimit();
+    final err = await cubit.upgradeNoteLimit(targetLimit: direct ? tier.limit : null);
     if (!mounted) return;
     _say(err ?? "You're ${tier.name} now — you can keep ${tier.limit} notes.",
         3000);
@@ -309,7 +316,7 @@ class _EnergyViewState extends State<_EnergyView> {
         Entrance(index: block++, child: _capacity(state)),
         if (details != null) ...[
           const SizedBox(height: AtomicSpace.sectionGap),
-          Entrance(index: block++, child: _coinExpiry(details)),
+          Entrance(index: block++, child: _coinExpiry(details, state.limits.annualCoins)),
         ],
         const SizedBox(height: AtomicSpace.sectionGap),
         ..._activity(state, block++),
@@ -412,6 +419,8 @@ class _EnergyViewState extends State<_EnergyView> {
     final limit = state.noteLimit;
     final next = state.nextTier;
     final currentTier = l.tierFor(limit);
+    final direct = l.directUpgrade(limit);
+    final expiry = state.wallet.noteLimitExpiresAt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -423,6 +432,17 @@ class _EnergyViewState extends State<_EnergyView> {
         ),
         const SizedBox(height: AtomicSpace.x3),
         _TierRow(tiers: l.noteLimitTiers, limit: limit, next: next),
+        if (l.capacityDays != null) ...[
+          const SizedBox(height: AtomicSpace.x3),
+          Text(
+            used > limit
+                ? 'Your notes are safe. Upgrade or get below $limit notes to create more.'
+                : expiry == null
+                    ? 'Each upgrade lasts ${l.capacityDays} days. You keep your notes when it ends.'
+                    : 'Your limit returns to 30 on ${_stamp(expiry)} (local time). You keep your notes.',
+            style: AtomicType.bodySmall.copyWith(color: c.textSecondary),
+          ),
+        ],
         const SizedBox(height: AtomicSpace.x3),
         Text(
           limit > l.noteLimitCeiling
@@ -441,15 +461,25 @@ class _EnergyViewState extends State<_EnergyView> {
               key: const ValueKey('energy-raise-limit'),
               label: 'Become ${next.name} · ${next.costCoins} coins',
               icon: AtomicIcons.plus,
-              onPressed: state.canAffordNoteLimit ? _raiseLimit : _needCoins,
+              onPressed: state.canAffordNoteLimit
+                  ? () => _raiseLimit(direct: direct == next)
+                  : _needCoins,
             ),
+          ),
+        ],
+        if (direct != null && direct != next) ...[
+          const SizedBox(height: AtomicSpace.x3),
+          AtomicButton.secondary(
+            key: const ValueKey('energy-direct-god'),
+            label: 'God · 200 notes · 50 coins',
+            onPressed: () => _raiseLimit(direct: true),
           ),
         ],
       ],
     );
   }
 
-  Widget _coinExpiry(CoinDetails details) {
+  Widget _coinExpiry(CoinDetails details, bool annual) {
     final c = context.colors;
     final secondary = AtomicType.bodySmall.copyWith(color: c.textSecondary);
     final primary = AtomicType.bodyMedium.copyWith(color: c.textPrimary);
@@ -469,10 +499,10 @@ class _EnergyViewState extends State<_EnergyView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                        'New coins expire six calendar months after credit. '
-                        'Coins expiring soonest are used first. Existing '
-                        'coins from before the policy do not expire. Energy '
-                        'and capacity already obtained are unchanged.',
+                        annual
+                            ? 'Each new batch of coins expires 365 days after you receive it. '
+                                'Coins expiring soonest are used first.'
+                            : 'Coins expiring soonest are used first. See each batch for its expiry date.',
                         style: secondary),
                     const SizedBox(height: AtomicSpace.x3),
                     Text('${details.nonExpiring} coins never expire.',

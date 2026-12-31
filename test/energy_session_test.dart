@@ -22,7 +22,7 @@ class WalletApi implements ApiClient {
     return request.future;
   }
   @override
-  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit, {String? policyVersion}) {
+  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit, {String? policyVersion, int? targetLimit}) {
     purchase = Completer<Map<String, dynamic>>();
     return purchase!.future;
   }
@@ -41,6 +41,24 @@ void main() {
   late EnergyService service;
   setUp(() async { await NoteQuota.reset(); api = WalletApi(); service = EnergyService.forTest(api); });
   tearDown(() async { service.dispose(); await NoteQuota.reset(); });
+
+  test('storage ends independently of the 365-day coin term', () async {
+    final until = DateTime.now().toUtc().add(const Duration(days: 180));
+    final pending = service.refresh();
+    api.requests.single.complete({
+      ...wallet(3, 200),
+      'note_limit_expires_at': until.toIso8601String(),
+      'limits': {'note_limit_duration_days': 180, 'coin_validity_days': 365},
+    });
+    await pending;
+    expect(service.limits.capacityDays, 180);
+    expect(service.limits.annualCoins, isTrue);
+    expect(service.wallet.noteLimitExpiresAt?.toUtc(), until);
+    expect(NoteQuota.limitFor('a'), 200);
+    expect(NoteQuota.limitFor('b'), 30);
+    await NoteQuota.setLimit(200, owner: 'a', expiresAt: DateTime.utc(2000));
+    expect(NoteQuota.limitFor('a'), 30);
+  });
 
   test('wallet history keeps valid rows alongside unfamiliar classification fields',
       () async {

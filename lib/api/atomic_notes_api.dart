@@ -521,11 +521,45 @@ class ApiClient {
 
   Future<Map<String, dynamic>> coinBatches({String? cursor}) async =>
     await _request('GET', '/energy/coins', query: cursor == null ? null : {'cursor': cursor}) as Map<String, dynamic>;
-  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit, {String? policyVersion}) async =>
-    await _request('POST', '/energy/note-limit', body: {
-      'from_limit': fromLimit,
-      if (policyVersion != null) 'policy_version': policyVersion,
-    }) as Map<String, dynamic>;
+  bool _buyingCapacity = false;
+  Future<Map<String, dynamic>> upgradeNoteLimit(int fromLimit,
+      {String? policyVersion, int? targetLimit}) async {
+    final user = currentUserId;
+    final revision = sessionRevision;
+    if (user == null) throw ApiException('missing_token', 401);
+    if (_buyingCapacity) throw ApiException('capacity_busy', 409);
+    _buyingCapacity = true;
+    final key = 'atomic_capacity_${user}_${fromLimit}_${targetLimit ?? 'next'}';
+    try {
+      final saved = await _storage.read(key: key);
+      if (revision != sessionRevision) throw ApiException('session_changed', 409);
+      final order = saved == null ? <String, dynamic>{
+        'from_limit': fromLimit,
+        if (targetLimit != null) 'target_limit': targetLimit,
+        if (policyVersion != null) 'policy_version': policyVersion,
+        'request_id': newId(),
+      } : Map<String, dynamic>.from(jsonDecode(saved) as Map);
+      if (order['from_limit'] != fromLimit || order['target_limit'] != targetLimit) {
+        throw ApiException('invalid_capacity_order', 409);
+      }
+      await _queueStorage(() => _storage.write(key: key, value: jsonEncode(order)));
+      if (revision != sessionRevision) throw ApiException('session_changed', 409);
+      try {
+        final response = await _request('POST', '/energy/note-limit', body: order)
+            as Map<String, dynamic>;
+        await _queueStorage(() => _storage.delete(key: key));
+        return response;
+      } on ApiException catch (e) {
+        if (e.statusCode == 409 && const {'policy_version_changed', 'invalid_amount',
+            'insufficient_coins', 'note_limit_ceiling'}.contains(e.code)) {
+          await _queueStorage(() => _storage.delete(key: key));
+        }
+        rethrow;
+      }
+    } finally {
+      _buyingCapacity = false;
+    }
+  }
   Future<List<Map<String, dynamic>>> notificationsFeed({String? appVersion}) async {
     final data = await _request('GET', '/notifications',
       query: appVersion == null ? null : {'app_version': appVersion}) as Map;

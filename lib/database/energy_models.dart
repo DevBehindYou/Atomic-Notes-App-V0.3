@@ -151,6 +151,7 @@ class Wallet extends Equatable {
 
   /// How many notes this account may hold, as the Server enforces it.
   final int noteLimit;
+  final DateTime? noteLimitExpiresAt;
   final CoinDetails? coinDetails;
 
   const Wallet({
@@ -159,16 +160,17 @@ class Wallet extends Equatable {
     required this.energyCap,
     required this.lastDailyGrantAt,
     this.noteLimit = 30,
+    this.noteLimitExpiresAt,
     this.coinDetails,
   });
 
   @override
   List<Object?> get props =>
-      [coins, energy, energyCap, lastDailyGrantAt, noteLimit, coinDetails];
+      [coins, energy, energyCap, lastDailyGrantAt, noteLimit, noteLimitExpiresAt, coinDetails];
 
   Wallet withCoinDetails(CoinDetails details, int currentCoins) => Wallet(coins: currentCoins,
     energy: energy, energyCap: energyCap, lastDailyGrantAt: lastDailyGrantAt,
-    noteLimit: noteLimit, coinDetails: details);
+    noteLimit: noteLimit, noteLimitExpiresAt: noteLimitExpiresAt, coinDetails: details);
 
   /// Empty wallet used before the first load / for a fresh account.
   static const Wallet empty =
@@ -188,6 +190,7 @@ class Wallet extends Equatable {
       energy: asInt(m['energy']),
       energyCap: asInt(m['energy_cap'], 120),
       noteLimit: asInt(m['note_limit'], 30),
+      noteLimitExpiresAt: DateTime.tryParse('${m['note_limit_expires_at']}')?.toLocal(),
       lastDailyGrantAt: m['last_daily_grant_at'] == null
           ? null
           : DateTime.tryParse('${m['last_daily_grant_at']}')?.toLocal(),
@@ -231,6 +234,17 @@ class NoteLimitTier extends Equatable {
 class EnergyLimits extends Equatable {
   final int noteLimitFree;
   final int noteLimitCeiling;
+  final int? capacityDays;
+  final bool annualCoins;
+  final bool directGod;
+
+  NoteLimitTier? directUpgrade(int current) {
+    if (!directGod || capacityDays != 180 || policyVersion == null || current >= 200) {
+      return null;
+    }
+    final god = tierFor(200);
+    return god?.name == 'God' && god?.costCoins == 50 ? god : null;
+  }
 
   /// Every note-capacity tier in order, free tier first. The Server sends this; the
   /// constant here is only what a fresh install shows before the first load.
@@ -248,6 +262,9 @@ class EnergyLimits extends Equatable {
   const EnergyLimits({
     this.noteLimitFree = 30,
     this.noteLimitCeiling = 100,
+    this.capacityDays,
+    this.annualCoins = false,
+    this.directGod = false,
     this.noteLimitTiers = _defaultTiers,
     this.coinToEnergy = 40,
     this.policyVersion,
@@ -269,6 +286,9 @@ class EnergyLimits extends Equatable {
   List<Object?> get props => [
         noteLimitFree,
         noteLimitCeiling,
+        capacityDays,
+        annualCoins,
+        directGod,
         noteLimitTiers,
         coinToEnergy,
         policyVersion,
@@ -338,6 +358,10 @@ class EnergyLimits extends Equatable {
     return EnergyLimits(
       noteLimitFree: positiveInt('note_limit_free', 1000) ?? d.noteLimitFree,
       noteLimitCeiling: ceiling,
+      capacityDays: positiveInt('note_limit_duration_days', 3650),
+      annualCoins: m['coin_validity_days'] == 365,
+      directGod: m['note_limit_direct_targets'] is List &&
+          (m['note_limit_direct_targets'] as List).contains(200),
       noteLimitTiers: available.where((t) => t.limit <= ceiling).toList(),
       policyVersion: version is String && RegExp(r'^[0-9a-f]{16}$').hasMatch(version)
           ? version : null,
