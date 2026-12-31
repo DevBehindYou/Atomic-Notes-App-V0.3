@@ -6,7 +6,7 @@ import zipfile
 
 from verify_android_launcher import verify_launcher
 
-PACKAGE = 'com.notes.atomic.v03'
+PACKAGE = 'com.devbehindyou.atomicnotes'
 LABEL = 'Atomic Notes'
 ENDPOINT = 'https://atomic-notes-app-server-v03.vercel.app/api'
 

@@ -3,7 +3,7 @@
 // Public configuration only. Copy to cred.dart; CI supplies --dart-define values.
 // GOOGLE_SERVER_CLIENT_ID must exactly equal the Server GOOGLE_CLIENT_ID:
 // use the SAME Web application OAuth client, plus a separate Android client
-// registered for com.notes.atomic.v03 and the actual release signing certificate.
+// registered for com.devbehindyou.atomicnotes and the actual release signing certificate.
 class CredService {
   final String API_BASE_URL = const String.fromEnvironment('API_BASE_URL',
       defaultValue: 'https://unconfigured.invalid/api');

@@ -7,14 +7,15 @@ Keep the installed Atomic Test app and its data intact throughout this process.
 ## Package and configuration
 
 `ATOMIC_ANDROID_STAGING=true` opts Android Gradle builds into the fixed package
-`com.notes.atomic.staging` with launcher label **Atomic Staging**. Any other value,
-including an unset variable, retains `com.notes.atomic`: release is **Atomic**,
-and debug/profile remain **Atomic Test**. The namespace and launcher class remain
-`com.notes.atomic` and `com.notes.atomic.MainActivity`. No product flavors or
-runtime feature flags are added.
+`com.notes.atomic.staging` with launcher label **Atomic Staging** or **Atomic V3S**
+when `ATOMIC_ANDROID_V3S=true`. With staging off, **Atomic Notes** release builds
+use `com.devbehindyou.atomicnotes`. Debug and profile builds use **Atomic Test**
+with the legacy ID `com.notes.atomic`. Keep those builds off legacy installations.
+The Kotlin namespace remains `com.notes.atomic`. All four launcher aliases use
+the installed application ID and target `com.notes.atomic.MainActivity`.
 
-The **Staging Android** workflow compiles the real `lib/main.dart`. Pull requests
-compile default and staging debug/release configurations and inspect the resulting
+When packaging is enabled, the **Staging Android** pull request workflow compiles
+`lib/main.dart` for default and staging debug/release configurations and inspects the
 APK identities with `aapt`. The PR job uses a synthetic public client ID only to
 compile, consumes no signing secrets, and publishes no installable artifact.
 
@@ -82,16 +83,16 @@ directories, or properties file. No production signing secrets are referenced.
    ```
 
    Match SHA-256 digest, SHA-1/SHA-256 signer fingerprints, package
-   `com.notes.atomic.staging`, label **Atomic Staging**, launcher
-   `com.notes.atomic.MainActivity`, version, accepted source commit, workflow and
+   `com.notes.atomic.staging`, selected staging label, default launcher alias
+   `com.notes.atomic.staging.LauncherIconLight`, version, source commit, workflow and
    exact run/attempt against provenance. Compare the signer fingerprints with
    the privately retained staging key's public certificate. Reject an unexpected
    package, source, endpoint, signer, synthetic client ID, or missing provenance.
 5. In the **same separate staging Google project** as the server's Web OAuth
    client, create an **Android** OAuth client for package
    **`com.notes.atomic.staging`** and the **exact SHA-1 from the verified staging
-   APK certificate**. Do not use the installed Atomic Test app's signer, the
-   normal `com.notes.atomic` package, or the APK file's SHA-256 digest. Record the
+   APK certificate**. Do not use a production or debug signer, a different
+   application ID, or the APK file's SHA-256 digest. Record the
    Android client registration and Web client/project match without secrets.
 
 ## Device/provider acceptance remains a separate gate
