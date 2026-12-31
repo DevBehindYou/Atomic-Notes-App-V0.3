@@ -212,10 +212,11 @@ class _TermsLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           LoginPage.termsLine,
+          textAlign: TextAlign.center,
           style: AtomicType.bodySmall.copyWith(color: colors.textSecondary),
         ),
         AtomicPressable(
@@ -228,6 +229,7 @@ class _TermsLine extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: AtomicSpace.x3),
             child: Text(
               LoginPage.termsLink,
+              textAlign: TextAlign.center,
               style: AtomicType.labelLarge.copyWith(
                 color: colors.infoText,
                 decoration: TextDecoration.underline,
