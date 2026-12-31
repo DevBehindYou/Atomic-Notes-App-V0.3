@@ -102,5 +102,6 @@ class EnergyCubit extends Cubit<EnergyState> {
   Future<String?> convertCoins(int coins) => _store.convertCoins(coins);
 
   /// Null on success, else the message to show.
-  Future<String?> upgradeNoteLimit() => _store.upgradeNoteLimit();
+  Future<String?> upgradeNoteLimit({int? targetLimit}) =>
+      _store.upgradeNoteLimit(targetLimit: targetLimit);
 }

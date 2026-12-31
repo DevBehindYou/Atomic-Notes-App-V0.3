@@ -25,6 +25,25 @@ void main() {
     final api = ApiClient.forTest(client: transport, storage: storage, baseUrl: Uri.parse('https://fixture.invalid/api'));
     await api.init(); return api;
   }
+  test('direct God upgrade keeps its quote, target and request across restart', () async {
+    final sent = <Map<String, dynamic>>[];
+    final first = await client((r) async {
+      sent.add(jsonDecode(r.body) as Map<String, dynamic>);
+      throw TimeoutException('lost response');
+    });
+    const version = 'abcdef1234567890';
+    await expectLater(first.upgradeNoteLimit(30, policyVersion: version, targetLimit: 200),
+        throwsA(isA<TimeoutException>()));
+    final restarted = await client((r) async {
+      sent.add(jsonDecode(r.body) as Map<String, dynamic>);
+      return http.Response('{"wallet":{"note_limit":200}}', 200);
+    });
+    await restarted.upgradeNoteLimit(30, policyVersion: version, targetLimit: 200);
+    expect(sent.first['target_limit'], 200);
+    expect(sent.first['request_id'], isNotEmpty);
+    expect(sent.first, sent.last);
+  });
+
   test('an older Server cannot receive or replay a monetary request it cannot deduplicate', () async {
     var posts = 0;
     final transport = MockClient((r) async { if (r.method == 'POST') posts++; return http.Response('{}', 200); });

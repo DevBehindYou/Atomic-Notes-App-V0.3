@@ -21,6 +21,7 @@ class NoteQuota {
 
   /// The value in use, kept in memory as well as in the box.
   static String? _owner;
+  static DateTime? _expiresAt;
 
   /// The current limit, announced whenever it changes so a screen that shows
   /// `3 / 30` moves to `3 / 40` at once instead of at the next restart.
@@ -38,26 +39,32 @@ class NoteQuota {
     final saved = _box?.get(_limitKey);
     final value = owner != null && saved is Map && saved['owner'] == owner
         ? saved['limit'] : null;
-    changes.value = value is int && value > 0 ? value : freeLimit;
+    _expiresAt = value != null && saved is Map
+        ? DateTime.tryParse('${saved['expiresAt']}') : null;
+    changes.value = value is int && value > 0 && !_expired ? value : freeLimit;
   }
 
-  static int get limit => changes.value;
+  static bool get _expired => _expiresAt?.isAfter(DateTime.now()) == false;
+  static int get limit => _expired ? freeLimit : changes.value;
 
   static int limitFor(String? owner) => owner == _owner ? limit : freeLimit;
 
   /// Persist the owner and capacity atomically, never an unowned quota.
-  static Future<void> setLimit(int value, {String? owner}) async {
+  static Future<void> setLimit(int value, {String? owner, DateTime? expiresAt}) async {
     if (value <= 0) return;
     _owner = owner;
-    changes.value = value;
+    _expiresAt = expiresAt;
+    changes.value = _expired ? freeLimit : value;
     if (owner != null) {
-      await _box?.put(_limitKey, {'owner': owner, 'limit': value});
+      await _box?.put(_limitKey, {'owner': owner, 'limit': value,
+        if (expiresAt != null) 'expiresAt': expiresAt.toUtc().toIso8601String()});
     }
   }
 
   /// Back to the free tier, for example when the account signs out.
   static Future<void> reset() async {
     _owner = null;
+    _expiresAt = null;
     changes.value = freeLimit;
     await _box?.delete(_limitKey);
   }
