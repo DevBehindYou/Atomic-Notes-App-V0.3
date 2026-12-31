@@ -113,7 +113,7 @@ jobs:
             apk="build/app/outputs/flutter-apk/app-arm64-v8a-$BUILD_MODE.apk"
             "$AAPT" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
             "$APKANALYZER" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
-            package=com.notes.atomic.v03
+            package=com.devbehindyou.atomicnotes
             label='Atomic Notes'
             if [ "$BUILD_MODE" = debug ]; then package=com.notes.atomic; label='Atomic Test'; fi
             if [ "$staging" = true ]; then package=com.notes.atomic.staging; label='Atomic Staging'; fi

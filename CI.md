@@ -92,26 +92,28 @@ back to the debug key, if any signing secret is missing.
 One-time setup (do this on your own machine; never paste these values into a
 chat or commit them):
 
-1. Create a release key. Keep the file and both passwords somewhere safe:
-   losing them means you can never update an installed app.
-   ```bash
-   keytool -genkeypair -v -keystore atomic-release.jks -alias atomic -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. Base64-encode it and add the four **secrets** under *Settings → Secrets and
+1. Use the dedicated Atomic Notes direct APK signing key. Keep a recoverable
+   backup. Reuse this key and the permanent application ID across versions.
+   Never substitute the legacy, staging or debug key.
+2. For an authorized CI release, base64-encode the keystore and add the four
+   **secrets** under *Settings → Secrets and
    variables → Actions → Secrets*: `ANDROID_KEYSTORE_BASE64`,
    `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
    ```bash
-   base64 -w0 atomic-release.jks
+   base64 -w0 "$RELEASE_KEYSTORE"
    ```
 3. Add two **variables** (public values) under the *Variables* tab:
    `API_BASE_URL` (`https://atomic-notes-app-server-v03.vercel.app/api`) and
    `GOOGLE_SERVER_CLIENT_ID` (the Server's **Web** OAuth client ID).
-4. Run **Actions → Signed Android release → Run workflow**. The job summary
-   prints each APK's certificate **SHA-1**. Register that SHA-1 in the Google
-   Cloud **Android** OAuth client for package `com.notes.atomic.v03`, otherwise
-   Google sign-in fails on the release build.
+4. In the Server's Google Cloud project create an **Android** OAuth client
+   for `com.devbehindyou.atomicnotes` and the release certificate **SHA-1**.
+   Keep the Web client secret on the Server. If Google Play later signs
+   distributed builds with a different certificate, register that pair too.
+5. When authorized, run **Actions → Signed Android release → Run workflow**.
+   Compare each split's SHA-1 in the job summary with the registered certificate
+   before installing. Increment the version code for each update.
 
-The signed release uses **Atomic Notes** (`com.notes.atomic.v03`). It installs
+The signed release uses **Atomic Notes** (`com.devbehindyou.atomicnotes`). It installs
 beside legacy Atomic and Atomic V3S. It starts with its own local storage and
 does not migrate old notes. Staging keeps `com.notes.atomic.staging`. Default
 debug and profile builds still use the legacy ID for the historical benchmark.

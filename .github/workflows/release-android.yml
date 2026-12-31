@@ -12,7 +12,7 @@ name: Signed Android release
 # Required repository VARIABLES (public values, not secrets):
 #   API_BASE_URL               https://atomic-notes-app-server-v03.vercel.app/api
 #   GOOGLE_SERVER_CLIENT_ID    the Server's WEB OAuth client ID (same as its GOOGLE_CLIENT_ID)
-# See CI.md for how to create the key and register its SHA-1 with Google.
+# See CI.md for the existing direct APK signing key and Android OAuth setup.
 
 on:
   workflow_dispatch:
@@ -175,7 +175,7 @@ jobs:
               head -1 "$RUNNER_TEMP/badging.txt"
               echo '```'
             done
-            echo "Register the certificate **SHA-1** above in the Google Cloud **Android** OAuth client for package \`com.notes.atomic.v03\`."
+            echo "Verify the certificate **SHA-1** above against the Google Cloud **Android** OAuth client for package \`com.devbehindyou.atomicnotes\`."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing material

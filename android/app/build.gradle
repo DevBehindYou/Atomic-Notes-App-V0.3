@@ -4,7 +4,7 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-// Staging takes precedence over the independent v0.3 release slot.
+// Staging takes precedence over the production release identity.
 def androidStaging = System.getenv('ATOMIC_ANDROID_STAGING') == 'true'
 def atomicV3s = androidStaging && System.getenv('ATOMIC_ANDROID_V3S') == 'true'
 
@@ -61,6 +61,7 @@ android {
     }
 
     defaultConfig {
+        // Keep the historical debug/profile ID for device acceptance.
         applicationId = "com.notes.atomic"
         manifestPlaceholders.atomicAppLabel = 'Atomic'
         // Android 9 (Pie). Chosen for the security floor, not just for
@@ -93,8 +94,6 @@ android {
                 applicationIdSuffix = '.staging'
                 manifestPlaceholders.atomicAppLabel = atomicV3s ? 'Atomic V3S' : 'Atomic Staging'
             } else if (name == 'release') {
-                // The legacy app owns com.notes.atomic and its on-device database.
-                applicationIdSuffix = '.v03'
                 manifestPlaceholders.atomicAppLabel = 'Atomic Notes'
             } else {
                 manifestPlaceholders.atomicAppLabel = 'Atomic Test'
@@ -102,6 +101,16 @@ android {
         }
         release {
             signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+// The install ID is permanent across versions. MainActivity stays in its
+// Kotlin namespace and the launcher aliases follow the final application ID.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (!androidStaging) {
+            variant.applicationId.set("com.devbehindyou.atomicnotes")
         }
     }
 }
