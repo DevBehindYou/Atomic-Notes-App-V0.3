@@ -99,6 +99,15 @@ final Finder _googleFace = find.byKey(const ValueKey('login-google-face'));
 final Finder _guest = find.byKey(const ValueKey('login-guest'));
 final Finder _terms = find.byKey(const ValueKey('login-terms'));
 
+void _expectCenteredTerms(WidgetTester tester, double width) {
+  for (final label in [LoginPage.termsLine, LoginPage.termsLink]) {
+    final text = find.text(label);
+    expect(tester.getCenter(text).dx, closeTo(width / 2, 0.5));
+    expect(tester.widget<Text>(text).textAlign, TextAlign.center);
+  }
+  expect(tester.getCenter(_terms).dx, closeTo(width / 2, 0.5));
+}
+
 /// A Google sign-in the test answers.
 class _SignIn {
   final List<Completer<void>> calls = [];
@@ -143,6 +152,7 @@ void main() {
         final link = tester.widget<Text>(find.text(LoginPage.termsLink));
         expect(link.style!.color, c.infoText);
         expect(find.text(LoginPage.termsLine), findsOneWidget);
+        _expectCenteredTerms(tester, 412);
         expect(find.text('WELCOME'), findsNothing);
         expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
         expect(_guest, findsNothing);
@@ -318,6 +328,7 @@ void main() {
         expect(tester.takeException(), isNull);
         _fits(tester, find.byType(AtomicBrandMark), 320);
         _fits(tester, find.text(LoginPage.title), 320);
+        _expectCenteredTerms(tester, 320);
         for (final target in [_google, _guest, _terms]) {
           await tester.ensureVisible(target);
           await tester.pump();
